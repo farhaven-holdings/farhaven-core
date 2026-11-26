@@ -1,5 +1,6 @@
 """Explicit, provisional screening profile for listings lacking actual costs."""
 from filter_deals import number, market_for
+from expense_model import estimate_expenses
 
 def screening_inputs(p, config):
     profile = config.get("preliminary_screen")
@@ -14,6 +15,9 @@ def screening_inputs(p, config):
     hoa_fee = hoa.get("fee",0) if hoa else 0
     if not number(hoa_fee):
         return None
+    expenses=estimate_expenses(p,config)
+    if expenses is None:
+        return None
     # Ask-based tax and closing proxy are held constant across discount cases.
     # No assumption of an assessed-value reduction merely from negotiating price.
     costs = {
@@ -21,8 +25,8 @@ def screening_inputs(p, config):
         "cash_closing_costs":round(ask*profile["closing_fraction"],2),
         "holding_costs":profile["holding_costs"],
         "other_upfront":profile["other_upfront"],
-        "monthly_taxes":round(ask*profile["annual_tax_fraction"]/12,2),
-        "monthly_insurance":profile["monthly_insurance"],
+        "monthly_taxes":expenses["monthly_taxes"],
+        "monthly_insurance":expenses["monthly_insurance"],
         "monthly_other_costs":hoa_fee+profile["other_monthly_costs"],
     }
     financing = [{
@@ -34,4 +38,4 @@ def screening_inputs(p, config):
         "closing_costs":round(ask*profile["closing_fraction"],2),
     }]
     return {**p,"cost_estimates":costs,"financing_options":financing,
-            "screening_assumptions":profile["basis"]}
+            "expense_estimate":expenses,"screening_assumptions":profile["basis"]}
