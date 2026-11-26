@@ -1,0 +1,92 @@
+import unittest
+from test_pipeline import prop, scenario, CONFIG, TODAY
+from analyze_deal import analyze
+from filter_deals import filter_listings, screen
+from run import run
+from scenarios import generate
+
+def costs(**kw):
+    return dict(rehab=15000, cash_closing_costs=3000, holding_costs=1000,
+                other_upfront=0, monthly_taxes=300, monthly_insurance=180,
+                monthly_other_costs=0) | kw
+
+def financing(**kw):
+    return dict(lender="illustrative lender", ltv=.8, minimum_loan=75000,
+                annual_interest_rate=.075, loan_term_years=30, closing_costs=4000) | kw
+
+class Extensions(unittest.TestCase):
+    def test_fresh_offmarket_overrides_stale(self):
+        rows = filter_listings([prop(checked_on="2026-10-01"), prop(status="off_market")], CONFIG, TODAY)
+        self.assertEqual(rows[0]["status"], "archived")
+
+    def test_fresh_price_overrides_stale(self):
+        rows = filter_listings([prop(checked_on="2026-10-01"), prop(asking_price=110000)], CONFIG, TODAY)
+        self.assertEqual(rows[0]["status"], "candidate")
+        self.assertEqual(rows[0]["property"]["asking_price"], 110000)
+
+    def test_yesterday_needs_recheck(self):
+        self.assertEqual(screen(prop(checked_on="2026-11-25"), CONFIG, TODAY)["status"], "review")
+
+    def test_occupancy_estimate_not_verified(self):
+        r = analyze(prop(legal_paying_beds=None, estimated_paying_beds=5), scenario(), CONFIG)
+        self.assertEqual(r["owner_rent"], 3000)
+        self.assertEqual(r["bed_basis"], "estimated_capacity_unverified")
+        self.assertFalse(r["buy_ready"])
+
+    def test_near_target_at_asking(self):
+        p = prop(asking_price=30000, bedrooms=3, legal_paying_beds=3)
+        s = scenario(price=30000, rehab=0, closing_costs=0, holding_costs=0,
+                     loan_amount=0, monthly_taxes=300, monthly_insurance=100,
+                     fixed_owner_rent=1500, rent_source="illustrative quote")
+        r = analyze(p, s, CONFIG)
+        self.assertEqual(r["net_monthly_cash_flow"], 950)
+        self.assertAlmostEqual(r["cash_on_cash"], .38)
+        self.assertEqual(r["qualification"], "near_target")
+        self.assertFalse(r["financial_thresholds_met"])
+
+    def test_generate_cash_and_finance(self):
+        p = prop(cost_estimates=costs(), financing_options=[financing()])
+        options = generate(p, CONFIG)
+        self.assertEqual(len(options), 6)
+        self.assertEqual([s["price"] for s in options], [120000,120000,115000,115000,110000,110000])
+        self.assertEqual(options[1]["loan_amount"],96000)
+        self.assertEqual(options[0]["closing_costs"],3000)
+        self.assertEqual(options[1]["closing_costs"],4000)
+
+    def test_agnes_near_hit_sensitivity(self):
+        # Historical asking price, illustrative costs and lender terms, not a live analysis.
+        p = prop(city="Eastpointe", address="14725 Agnes Ave", zip="48021",
+                 asking_price=114999, bedrooms=4, legal_paying_beds=4,
+                 cost_estimates=costs(), financing_options=[financing()],
+                 negotiation_evidence="illustrative documented flexibility")
+        out = run({"properties":[p]}, CONFIG, TODAY)
+        self.assertEqual(len(out["shortlist"]),1)
+        best = out["shortlist"][0]["scenario"]
+        self.assertEqual(best["qualification"],"near_hit")
+        self.assertEqual(best["owner_rent"],2400)
+        self.assertEqual(best["price_status"],"proposed_not_accepted")
+        self.assertLessEqual(p["asking_price"]-best["price"],10000)
+
+    def test_no_evidence_discount_not_shortlisted(self):
+        p = prop(city="Eastpointe", asking_price=114999, bedrooms=4, legal_paying_beds=4,
+                 cost_estimates=costs(), financing_options=[financing()])
+        out = run({"properties":[p]}, CONFIG, TODAY)
+        self.assertFalse(out["shortlist"])
+        self.assertTrue(any(s["qualification"]=="conditional" for s in out["rows"][0]["scenarios"]))
+
+    def test_missing_costs_explicit(self):
+        r = run({"properties":[prop()]}, CONFIG, TODAY)["rows"][0]
+        self.assertEqual(r["underwriting_status"], "missing_cost_or_financing_inputs")
+
+    def test_predebt_yield_uses_noi(self):
+        r = analyze(prop(), scenario(), CONFIG)
+        self.assertAlmostEqual(r["pre_debt_noi_yield"], 2650*12/135000, places=6)
+        self.assertAlmostEqual(r["pre_debt_yield_after_reserve"], 2350*12/135000, places=6)
+
+    def test_pass_stays_out_of_shortlist(self):
+        out = run({"properties":[prop(owner_status="Pass", scenarios=[scenario()])]}, CONFIG, TODAY)
+        self.assertFalse(out["shortlist"])
+
+    def test_one_property_one_pick(self):
+        out = run({"properties":[prop(scenarios=[scenario(),scenario()])]}, CONFIG, TODAY)
+        self.assertEqual(len(out["shortlist"]),1)
