@@ -74,11 +74,15 @@ def filter_listings(properties, config, as_of):
         else:
             groups.setdefault(key, []).append(p)
     for group in groups.values():
-        newest = max(group, key=lambda p: str(p.get("checked_on") or ""))
+        # A fresh, sourced record supersedes stale historical snapshots. Only
+        # conflicting contemporaneous records require quarantine.
+        fresh = [p for p in group if p.get("checked_on") == as_of.isoformat() and p.get("source_url")]
+        comparable = fresh or group
+        newest = max(comparable, key=lambda p: str(p.get("checked_on") or ""))
         fields = ("status", "bedrooms", "asking_price", "legal_paying_beds")
-        conflict = any(len({str(p[k]).casefold() for p in group
+        conflict = any(len({str(p[k]).casefold() for p in comparable
                             if p.get(k) is not None}) > 1 for k in fields)
-        if conflict or any(p.get("conflict") for p in group):
+        if conflict or any(p.get("conflict") for p in comparable):
             newest = {**newest, "conflict":True}
         if any(str(p.get("owner_status", "")).casefold() in {"pass", "closed", "owned"}
                for p in group):
