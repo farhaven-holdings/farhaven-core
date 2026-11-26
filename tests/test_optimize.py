@@ -7,7 +7,12 @@ MANIFEST=[{"id":"plan","kind":"floorplan","source_url":"https://example.com/plan
 OBS=[{"media_id":m["id"],"basis":"direct_visual","observation":"synthetic test evidence"} for m in MANIFEST]
 PROPOSAL={"location":"bonus room","evidence_refs":["plan"],"added_bedrooms":1,
           "incremental_rehab":5000,"cost_source":"test estimate",
-          "incremental_monthly_costs":0,"baseline_scenario_index":0}
+          "incremental_monthly_costs":0,"baseline_scenario_index":0,
+          "practicality":{"resident_use":"fixture shared housing",
+              "access_route":"existing hall","remaining_common_space":"separate living and dining",
+              "remaining_bedrooms":"all existing rooms retained","dimensions_and_clearances":"fixture room measurements",
+              "construction_approach":"partition existing nonessential bonus room","alternatives_considered":"no change versus bonus room",
+              "preserves_paying_rooms":True,"preserves_essential_common_space":True,"usable_resident_access":True}}
 SCOPE=[{"name":"Paint rooms","quantity":3,"unit":"room","rate_id":"paint_room","evidence_refs":["photo"]}]
 
 def test_property(**kwargs):
