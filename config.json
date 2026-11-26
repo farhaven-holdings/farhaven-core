@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v8",
+  "version": "2026-11-26.v9",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -114,5 +114,9 @@
     "annual_interest_rate": 0.075,
     "loan_term_years": 30,
     "basis": "Illustrative screening only: prior discussion anchors 80% LTV, 7.5%, 30 years, 3% closing, $75k lender minimum; $10k rehab, $2k holding, 3.5% of ask annual tax proxy, $180 monthly insurance and no additional known owner costs are provisional modeling assumptions, not actual quotes or tax bills. Verify HOA, furnishing, utilities, operator terms and property-specific costs. Separate from validated scenarios."
-  }
+  },
+  "sober_living_review_zips": [
+    "48221",
+    "48235"
+  ]
 }
