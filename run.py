@@ -20,6 +20,7 @@ from watchlist_plan import sheet_preview
 from reconcile_sources import reconcile
 from recheck_backlog import recheck_queue
 from audit_trail import calculation_record
+from funding_research import funding_research
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
@@ -76,6 +77,7 @@ def run(payload, config, as_of, rehab_catalog=None):
         row["refinance_scenarios"] = [refinance(x.get("acquisition",{}),x.get("exit_terms",{}),config) for x in p.get("refinance_scenarios",[])]
         row["improvement_scenarios"] = optimize(p, inputs, row, config)
         row["capacity_research"] = capacity_review(p, inputs, row, config)
+        row["funding_research"] = funding_research(p, inputs, row, config)
     result = {"as_of":as_of.isoformat(), "config_version":config["version"],
             "fetched_count":len(properties),
             "enrichment_errors":enrichment["errors"],
@@ -84,6 +86,7 @@ def run(payload, config, as_of, rehab_catalog=None):
             "discovery_reasons":dict(Counter(r["reason"] for r in rows)),
             "screening_shortlist":shortlist(preview_rows,config),
             "improvement_queue":improvement_queue(rows,config),
+            "funding_research_queue":[r["funding_research"] for r in rows if r.get("funding_research")],
             "capacity_research_queue":[r["capacity_research"] for r in rows if r.get("capacity_research")],
             "screening_mode":"illustrative investigation only; no publication",
             "screening_candidate_count":len(preview_rows),
