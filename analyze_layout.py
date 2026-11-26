@@ -56,12 +56,18 @@ def assess_practicality(proposal):
             return {"status":"research_only","reason":"bathroom_level_required"}
         if review.get("shared_access") is not True:
             return {"status":"research_only","reason":"shared_bath_access_not_supported"}
-        if level!="main_living_level":
-            if review.get("main_level_alternatives_reviewed") is not True or not review.get("main_level_rejection_reason"):
-                return {"status":"research_only","reason":"main_level_first"}
-            if level=="basement" and (review.get("finished_usable_route") is not True or not review.get("operator_acceptance_source")):
-                return {"status":"research_only","reason":"basement_fallback_requires_usable_route_and_operator_evidence"}
-        return {"status":"conditional_practical_option","preference":2 if level=="main_living_level" else 1 if level=="other_occupied_level" else 0,"level":level}
+        # Compare occupied levels, not floor numbers. A second-floor bath may serve
+        # residents better than another bath on the first floor.
+        if not isinstance(review.get("level_comparison"),str) or not review["level_comparison"].strip():
+            return {"status":"research_only","reason":"compare_relevant_levels_and_no_change"}
+        fit=review.get("resident_fit")
+        if fit not in {"preferred","acceptable"} or not isinstance(review.get("fit_rationale"),str) or not review["fit_rationale"].strip():
+            return {"status":"research_only","reason":"resident_fit_and_rationale_required"}
+        if level=="basement" and (review.get("finished_usable_route") is not True or not review.get("operator_acceptance_source")):
+            return {"status":"research_only","reason":"basement_requires_usable_route_and_operator_evidence"}
+        return {"status":"conditional_practical_option","preference":2 if fit=="preferred" else 1,
+                "resident_fit":fit,"fit_rationale":review["fit_rationale"],"level":level,
+                "level_comparison":review["level_comparison"]}
     return {"status":"conditional_practical_option","preference":1}
 
 def evaluate_conversion(p, baseline, proposal, config):
