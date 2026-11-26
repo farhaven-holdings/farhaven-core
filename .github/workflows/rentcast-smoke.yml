@@ -1,4 +1,4 @@
-name: RentCast one-call smoke test
+name: RentCast bounded market verification
 on:
   push:
     branches: ['foundation/deal-screening']
@@ -11,14 +11,15 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     if: github.run_attempt == 1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify credential and one live listing response
+      - run: python -m unittest discover -s tests -v
+      - name: Verify live market and screening flow
         env:
           RENTCAST_API_KEY: ${{ secrets.RENTCAST_API_KEY }}
         run: |
@@ -29,18 +30,39 @@ jobs:
           from rentcast import fetch_page
           from run import run
 
-          # Exactly one requested API call, no retries. No key or raw listings in logs.
-          page = fetch_page("Warren", remaining_calls=1, limit=5)
-          assert page["remaining_calls"] == 0
-          assert len(page["properties"]) <= 5
+          # Maximum two calls, no retries; actual coverage reported.
+          from collections import Counter
+          page = fetch_page("Warren", remaining_calls=2, limit=500)
+          records = page["properties"]
+          calls = 1
+          if page["has_more"] and page["remaining_calls"]:
+              page = fetch_page("Warren", remaining_calls=page["remaining_calls"], offset=len(records), limit=500)
+              records += page["properties"]
+              calls += 1
           config = json.loads(Path("config.json").read_text())
-          output = run(page, config, date.today())
+          output = run({"properties":records}, config, date.today())
+          assert len(records) > 0
+          assert sum(output["discovery_counts"].values()) == len(output["rows"])
+          assert all(not x["publication_allowed"] for x in output["screening_shortlist"])
+          assert not output["shortlist"]
           print(json.dumps({
               "api_response": "success",
+              "calls": calls,
               "returned_count": output["fetched_count"],
               "discovery_counts": output["discovery_counts"],
+              "discovery_reasons": output["discovery_reasons"],
+              "provider_statuses": dict(Counter(p["provider_status"] for p in records)),
+              "provider_last_seen_age_days": dict(Counter(str(p["provider_last_seen_age_days"]) for p in records)),
               "total_count": page["total_count"],
               "has_more": page["has_more"],
-              "underwriting": "not attempted without costs and lender terms"
+              "screening_candidate_count":output["screening_candidate_count"],
+              "screening_shortlist_count":len(output["screening_shortlist"]),
+              "screening_shortlist": [{"address":p["address"],"asking_price":p["asking_price"],
+                                      "scenario_price":p["scenario"]["price"],
+                                      "owner_rent":p["scenario"]["owner_rent"],
+                                      "net_cf":p["scenario"]["net_monthly_cash_flow"],
+                                      "coc":p["scenario"]["cash_on_cash"],
+                                      "qualification":p["scenario"]["qualification"]} for p in output["screening_shortlist"]],
+              "publication_allowed":False
           }))
           PY
