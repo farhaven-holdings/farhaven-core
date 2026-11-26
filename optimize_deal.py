@@ -68,7 +68,7 @@ def capacity_review(p, inputs, row, config):
     layout = row.get("layout_review",{})
     beds = p.get("bedrooms")
     sqft = p.get("square_feet")
-    spacious = type(beds) is int and beds > 0 and number(sqft) and sqft/beds >= 400
+    spacious = type(beds) is int and beds > 0 and number(sqft) and sqft/beds >= config['layout']['space_review_sqft_per_bed']
     if not (spacious or layout.get("description_cues") or layout.get("floorplan_available")):
         return None
     options = []
@@ -98,6 +98,6 @@ def capacity_review(p, inputs, row, config):
         return None
     best = max(options,key=lambda x:(-x["discount_required"],x["maximum_extra_cash_spend_at_target_coc"]))
     return {"address":p["address"],"city":p["city"],"zip":p["zip"],"basis":"unverified extra-room economic upper bound",
-            "space_cue":"description or floor plan" if layout.get("description_cues") or layout.get("floorplan_available") else "400 sqft per listed bedroom research heuristic",
+            "space_cue":"description or floor plan" if layout.get("description_cues") or layout.get("floorplan_available") else f"{config['layout']['space_review_sqft_per_bed']} sqft per listed bedroom research heuristic",
             "scenario":best,"publication_allowed":False,
             "next_action":"inspect actual layout; verify legal bedroom, operator acceptance, scope and incremental costs"}
