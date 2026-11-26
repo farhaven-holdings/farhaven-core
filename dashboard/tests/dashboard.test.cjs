@@ -1,9 +1,9 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../Code.gs'),'utf8');
 function fake(){
- const cells={Deals:Array.from({length:10},()=>Array(70).fill('')),'BEST OPPORTUNITIES':Array.from({length:150},()=>Array(16).fill('')),'Financing Options':[Array(23).fill(''),Array(23).fill('')],'Scan Log':[Array(12).fill(''),Array(12).fill('')]};
+ const cells={Deals:Array.from({length:10},()=>Array(71).fill('')),'BEST OPPORTUNITIES':Array.from({length:150},()=>Array(16).fill('')),'Financing Options':[Array(23).fill(''),Array(23).fill('')],'Scan Log':[Array(12).fill(''),Array(12).fill('')]};
  const notes=new Map(),writes=[];let email='nikhil@farhavenholdings.com',effective=email;
- const range=(tab,row,col,height=1,width=1)=>({getValues(){return Array.from({length:height},(_,i)=>Array.from({length:width},(_,j)=>cells[tab][row-1+i]?.[col-1+j]??''));},getValue(){return this.getValues()[0][0];},setValue(v){cells[tab][row-1][col-1]=v;writes.push([tab,row,col,v]);},getNote(){return notes.get(tab+':'+row+':'+col)||'';},setNote(v){notes.set(tab+':'+row+':'+col,v);writes.push([tab,row,col,'note']);}});
+ const range=(tab,row,col,height=1,width=1)=>({getValues(){return Array.from({length:height},(_,i)=>Array.from({length:width},(_,j)=>cells[tab][row-1+i]?.[col-1+j]??''));},getValue(){return this.getValues()[0][0];},getFormula(){const v=this.getValue();return typeof v==='string'&&v.startsWith('=')?v:'';},setValue(v){cells[tab][row-1][col-1]=v;writes.push([tab,row,col,v]);},getNote(){return notes.get(tab+':'+row+':'+col)||'';},setNote(v){notes.set(tab+':'+row+':'+col,v);writes.push([tab,row,col,'note']);}});
  const c=vm.createContext({Session:{getActiveUser:()=>({getEmail:()=>email}),getEffectiveUser:()=>({getEmail:()=>effective})},SpreadsheetApp:{openById:id=>({getSheetByName:tab=>cells[tab]?{getLastRow:()=>cells[tab].length,getRange:(...args)=>args[0]==='A2'?range(tab,2,1):range(tab,...args)}:null}),flush:()=>{}},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},Utilities:{formatDate:()=> 'Nov 26, 10:00 AM'},HtmlService:{createHtmlOutput:html=>({html,setTitle(){return this},addMetaTag(){return this}})}});
  vm.runInContext(source,c);const schema=vm.runInContext('SCHEMA',c);
  for(const [name,header,row] of [['Deals',schema.deals,0],['BEST OPPORTUNITIES',schema.best,3],['Financing Options',schema.finance,0],['Scan Log',schema.log,0]])for(const [i,value] of Object.entries(header))cells[name][row][i]=value;
@@ -30,4 +30,34 @@ test('photos come only from explicit direct HTTPS image links',()=>{
  for(const v of ['https://example.com/listing','https://drive.google.com/file/d/floorplan/view','javascript:alert(1)','http://example.com/house.jpg','https://user:secret@example.com/house.jpg','https://example.com/a.jpg <script>']){
   f.cells.Deals[1][43]=v;assert.equal(f.c.getDashboard().deals[0].photo,'');
  }
+});
+
+
+test('legacy saved states, independent favorite write/readback, and no status or note changes',()=>{
+ const f=fake(),before=f.cells.Deals[1].slice(0,70);
+ assert.equal(f.c.getDashboard().deals[0].saved,true);
+ assert.equal(f.c.getDashboard().deals[1].saved,true);
+ assert.equal(f.c.setFavorite('P1',true,false).saved,false);
+ assert.equal(f.c.getDashboard().deals[0].saved,false);
+ assert.equal(f.c.getDealDetails('P1').deal.saved,false);
+ assert.equal(f.cells['BEST OPPORTUNITIES'][4][1],'Investigating');
+ assert.deepEqual(f.cells.Deals[1].slice(0,70),before);
+ assert.deepEqual(f.writes,[['Deals',2,71,false]]);
+ f.c.setDealStatus('P1','Investigating','Offer Sent');
+ assert.equal(f.c.getDashboard().deals[0].saved,false);
+ assert.equal(f.c.setFavorite('P1',false,true).saved,true);
+ assert.equal(f.c.getDashboard().deals[0].ownerStatus,'Offer Sent');
+ assert.equal(f.c.getDashboard().deals[0].saved,true);
+});
+test('favorite validates identity, stale state, type, schema, authorization',()=>{
+ const f=fake();
+ assert.throws(()=>f.c.setFavorite('P1',false,true),/changed/);
+ assert.throws(()=>f.c.setFavorite('P1',true,'false'),/true or false/);
+ assert.throws(()=>f.c.setFavorite('missing',true,false),/not found/);
+ f.setEmail('other@example.com');
+ assert.throws(()=>f.c.setFavorite('P1',true,false),/Access denied/);
+ f.setEmail('nikhil@farhavenholdings.com');
+ f.cells.Deals[0][70]='unexpected';
+ assert.throws(()=>f.c.setFavorite('P1',true,false),/schema changed/);
+ assert.equal(f.writes.length,0);
 });

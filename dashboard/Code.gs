@@ -8,7 +8,7 @@ const OWNER_EMAIL = 'nikhil@farhavenholdings.com';
 const OWNER_STATES = Object.freeze(['New','Interested','Investigating','Offer Sent','Under Contract','Hold','Pass','Closed']);
 const CLOSED_PUBLIC = Object.freeze(['sold','off market','withdrawn','expired','owned','pending','under contract']);
 const SCHEMA = Object.freeze({
-  deals:{0:'Property ID',1:'Address',2:'City',6:'Bedrooms',11:'Public Listing/Lead Availability',12:'Review Stage',13:'Ask Price',15:'Rehab Budget',38:'Confidence',42:'Listing Link',43:'Photos / Video',49:'Decision / Priority',51:'Recommended Cash Upfront',52:'Recommended Net CF/Mo',53:'Recommended CoC',57:'Recommended Price',58:'Recommended Owner Rent/Mo',65:'Buy-Ready Gate',68:'My Live Status (Best tab)',69:'My Persisted Status'},
+  deals:{0:'Property ID',1:'Address',2:'City',6:'Bedrooms',11:'Public Listing/Lead Availability',12:'Review Stage',13:'Ask Price',15:'Rehab Budget',38:'Confidence',42:'Listing Link',43:'Photos / Video',49:'Decision / Priority',51:'Recommended Cash Upfront',52:'Recommended Net CF/Mo',53:'Recommended CoC',57:'Recommended Price',58:'Recommended Owner Rent/Mo',65:'Buy-Ready Gate',68:'My Live Status (Best tab)',69:'My Persisted Status',70:'Saved (dashboard)'},
   best:{0:'Property (open listing)',1:'My Status',15:'Property ID'},
   finance:{0:'Property ID',2:'Scenario',3:'Price',4:'Rehab+Furnish',6:'Farhaven Rent/Mo',14:'Cash Upfront',16:'Net CF/Mo',17:'CoC',20:'Selection'},
   log:{0:'Date (ET)',1:'Type',2:'Result',11:'Gaps / next retry'}
@@ -51,7 +51,7 @@ function values_(s,width) {
 function context_() {
   const book=SpreadsheetApp.openById(MASTER_ID);
   const deals=sheet_(book,'Deals'), best=sheet_(book,'BEST OPPORTUNITIES');
-  const dv=values_(deals,70), bv=best.getRange(4,1,147,16).getValues();
+  const dv=values_(deals,71), bv=best.getRange(4,1,147,16).getValues();
   header_(dv[0],SCHEMA.deals,'Deals');header_(bv[0],SCHEMA.best,'BEST OPPORTUNITIES');
   const dealMap=Object.create(null), bestMap=Object.create(null), bestIds=[];
   dv.slice(1).forEach(function(r,i){
@@ -73,6 +73,13 @@ function context_() {
 function currentStatus_(c,id) {
   return owner_((c.bestMap[id] && c.bestMap[id].status) || c.dealMap[id].values[69]);
 }
+// Blank legacy rows retain their existing Saved membership until explicitly toggled.
+function favorite_(c,id) {
+  const value=c.dealMap[id].values[70];
+  if(value===true||value===false)return value;
+  if(value!==''&&value!==null&&value!==undefined)throw new Error('Invalid Saved value for '+id+'; use TRUE, FALSE or blank.');
+  return ['Interested','Investigating','Offer Sent','Under Contract','Hold'].includes(currentStatus_(c,id));
+}
 // Only explicit, direct HTTPS image sources. Never infer a photo from a listing ID.
 function photoUrl_(value) {
   const v=str_(value).trim();
@@ -86,7 +93,7 @@ function rowModel_(c,id) {
   const archived=CLOSED_PUBLIC.includes(availability.toLowerCase()) || ['Pass','Closed','Owned'].includes(owner) || /^pass\b/i.test(decision) || /^pass\b/i.test(str_(r[12]));
   return {
     id:id,address:str_(r[1]),city:str_(r[2]),zip:str_(r[4]),beds:num_(r[6]),baths:num_(r[7]),residents:num_(r[8]),
-    operator:str_(r[10]||r[9]),availability:availability,stage:str_(r[12]),decision:decision,ownerStatus:owner,
+    operator:str_(r[10]||r[9]),availability:availability,stage:str_(r[12]),decision:decision,ownerStatus:owner,saved:favorite_(c,id),
     ask:num_(r[13]),target:num_(r[57]),rehab:num_(r[15]),cash:num_(r[51]),cf:num_(r[52]),coc:num_(r[53]),rent:num_(r[58]),
     funding:str_(r[48]),confidence:str_(r[38]),lastSeen:str_(r[39]),checked:str_(r[40]),next:str_(r[41]),url:str_(r[42]),
     rank:pos<0?null:pos+1,archived:archived,gate:str_(r[65]),photo:photoUrl_(r[43])
@@ -157,6 +164,26 @@ function setDealStatus(id,expected,next) {
     return {id:id,status:next};
   });
 }
+function setFavorite(id,expected,next) {
+  requireOwner_();
+  if(typeof expected!=='boolean'||typeof next!=='boolean')throw new Error('Saved value must be true or false.');
+  return withLock_(function(){
+    const c=context_(),entry=entry_(c,id);
+    if(favorite_(c,id)!==expected)throw new Error('Saved state changed. Refresh before retrying.');
+    const target=c.deals.getRange(entry.row,71);
+    if(str_(c.deals.getRange(entry.row,1).getValue())!==id||target.getValue()!==entry.values[70]||target.getFormula())
+      throw new Error('Property or Saved cell changed. Refresh before retrying.');
+    // Recheck implicit legacy state before changing it to an explicit preference.
+    const fresh=context_();
+    if(entry_(fresh,id).row!==entry.row||favorite_(fresh,id)!==expected||fresh.dealMap[id].values[70]!==entry.values[70])
+      throw new Error('Saved state changed. Refresh before retrying.');
+    if(expected!==next||target.getValue()!==next){target.setValue(next);SpreadsheetApp.flush();}
+    const verified=context_();
+    if(favorite_(verified,id)!==next||entry_(verified,id).values[70]!==next)
+      throw new Error('Saved state readback did not match. Refresh before retrying.');
+    return {id:id,saved:next};
+  });
+}
 function saveDealNote(id,expected,note) {
   requireOwner_();
   if(typeof note!=='string'||note.length>4000||typeof expected!=='string')throw new Error('Note must be plain text, at most 4,000 characters.');
@@ -210,7 +237,7 @@ h1{font:750 27px/1.2 var(--sans);letter-spacing:-.045em}h2{font:710 20px/1.25 va
 .listing:hover{border-color:#aabdb0;box-shadow:0 4px 12px #1e3f2516}.photo-stage{position:relative;background:#e4ece7;aspect-ratio:16/9;overflow:hidden}.photo-stage.missing-photo{aspect-ratio:auto;height:104px;background:#e7eee9}
 .photo-stage img{display:block;width:100%;height:100%;object-fit:cover}.photo-fallback{height:100%;min-height:100px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#71857a;background:repeating-linear-gradient(125deg,#e7eee9,#e7eee9 18px,#eaf0ec 18px,#eaf0ec 36px);font-size:11px}.photo-fallback svg{width:32px;height:32px;opacity:.75}
 .photo-open{border:0;position:absolute;inset:0;width:100%;height:100%;background:transparent;cursor:pointer;z-index:1}.rank-tag{position:absolute;z-index:2;top:11px;left:11px;padding:4px 8px;background:#fff;color:var(--ink);font-size:11px;font-weight:750;border-radius:5px;box-shadow:0 1px 4px #173b3233;pointer-events:none}
-.heart{position:absolute;z-index:3;top:9px;right:9px;display:grid;place-items:center;width:38px;height:38px;min-width:38px;border-radius:50%;background:#fff;border:1px solid #c7d4cc;color:var(--pine);box-shadow:0 2px 8px #173b3222}.heart svg{height:20px;width:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.heart[aria-pressed=true] svg{fill:currentColor}.heart:hover{background:#edf5ee}.heart:disabled{opacity:.75}
+.heart{position:absolute;z-index:3;top:9px;right:9px;display:grid;place-items:center;width:38px;height:38px;min-width:38px;border-radius:50%;background:#fff;border:1px solid #c7d4cc;color:var(--pine);box-shadow:0 2px 8px #173b3222}.heart svg{height:20px;width:20px;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.heart svg path{fill:none}.heart[aria-pressed=true]{color:#d72b45;background:#fff;border-color:#e4b2bb}.heart[aria-pressed=true] svg path{fill:currentColor;stroke:currentColor}.heart:hover{background:#f3f6f4}.heart[aria-pressed=true]:hover{background:#fff0f2}.heart:disabled{opacity:.75}.heart.inline-heart{position:static;flex-shrink:0;box-shadow:none;min-width:38px}.table-address .inline-heart{width:34px;height:34px;min-width:34px}
 .photo-credit{position:absolute;bottom:8px;right:10px;color:#fff;background:#172a24b8;font-size:10px;padding:3px 6px;border-radius:4px;z-index:2;pointer-events:none}
 .listing-content{display:flex;flex:1;flex-direction:column;padding:14px 15px 12px;gap:8px}.price-line{display:flex;align-items:center;justify-content:space-between;gap:10px}.ask-price{font-size:24px;font-weight:770;letter-spacing:-.045em;line-height:1.15;font-variant-numeric:tabular-nums}.listing-status{font-size:11px;font-weight:650;color:var(--warn);text-align:right}.listing-status.active{color:var(--pine)}
 .listing .address{font-size:15px;font-weight:700;line-height:1.3}.listing-meta{color:var(--muted);font-size:12px;margin-top:3px}.target-line{font-size:11px;color:var(--muted);margin:1px 0 0}
@@ -253,7 +280,7 @@ const n=v=>typeof v==='number'&&Number.isFinite(v)?String(v):'—';
 const text=v=>v===null||v===undefined||v===''?'—':String(v);
 const el=(tag,cls,t)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(t!==undefined)x.textContent=t;return x;};
 const safeUrl=v=>{try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null;}catch(e){return null;}};
-const saved=d=>['Interested','Investigating','Offer Sent','Under Contract','Hold'].includes(d.ownerStatus);
+const saved=d=>d.saved===true;
 const getDeal=id=>state.data&&state.data.deals.find(d=>d.id===id);
 const best=()=>state.data?state.data.bestIds.map(getDeal).filter(d=>d&&!d.archived):[];
 const groups=()=>({best:best(),pipeline:state.data.deals.filter(d=>!d.archived),saved:state.data.deals.filter(d=>saved(d)),archive:state.data.deals.filter(d=>d.archived)});
@@ -299,6 +326,18 @@ function glyph(kind){
  p.setAttribute('d',kind==='heart'?'M12 20.4 4.5 12.9C.1 8.5 6.3 2.3 10.7 6.7L12 8l1.3-1.3c4.4-4.4 10.6 1.8 6.2 6.2Z':'M3 10.5 12 3l9 7.5v10H3z M9 20.5v-7h6v7');
  p.setAttribute('fill','none');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','1.65');p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');svg.append(p);return svg;
 }
+function updateHeart(heart,d){
+ const is=saved(d);heart.setAttribute('aria-label',(is?'Unsave ':'Save ')+d.address);heart.setAttribute('aria-pressed',String(is));heart.title=is?'Remove from Saved':'Save property';
+}
+function makeHeart(d,inline=false){
+ const heart=el('button','heart'+(inline?' inline-heart':''));heart.type='button';heart.dataset.dealId=d.id;heart.append(glyph('heart'));updateHeart(heart,d);heart.disabled=state.busy;
+ heart.addEventListener('click',()=>{const current=getDeal(d.id);if(current)changeFavorite(d.id,saved(current),!saved(current));});
+ return heart;
+}
+function syncDetailHeart(id){
+ const d=getDeal(id);if(!d||state.detailId!==id||!$('details').open)return;
+ const button=$('detailBody').querySelector('.heart');if(button)updateHeart(button,d);
+}
 function imageSource(d){
  const v=d.photo||'';return safeUrl(v)&&/\.(?:jpe?g|png|webp|avif)(?:[?#].*)?$/i.test(v)?v:null;
 }
@@ -311,11 +350,7 @@ function makePhoto(d){
  else missing();
  const open=el('button','photo-open');open.type='button';open.setAttribute('aria-label','View underwriting for '+d.address);open.addEventListener('click',()=>openDetails(d.id));stage.append(open);
  if(d.rank!==null&&d.rank!==undefined)stage.append(el('span','rank-tag','#'+d.rank+' · Scout'));
- if(['New','Interested'].includes(d.ownerStatus)&&!d.archived){
-  const heart=el('button','heart');heart.type='button';heart.append(glyph('heart'));const is=d.ownerStatus==='Interested';
-  heart.setAttribute('aria-label',(is?'Remove interest in ':'Mark interested: ')+d.address);heart.setAttribute('aria-pressed',String(is));heart.title=is?'Remove interest':'Mark interested';heart.disabled=state.busy;
-  heart.addEventListener('click',()=>changeStatus(d.id,(getDeal(d.id)||d).ownerStatus,is?'New':'Interested',heart));stage.append(heart);
- }
+ stage.append(makeHeart(d));
  return stage;
 }
 function stat(label,value,negative=false){
@@ -353,16 +388,28 @@ function renderRows(){
  if(cardView)rows.forEach(d=>cards.append(makeCard(d)));
  else rows.forEach(d=>{
   const tr=el('tr');tr.append(el('td','rank',d.rank??'—'));
-  const addr=el('td','address-cell'),btn=el('button','address',d.address);btn.type='button';btn.addEventListener('click',()=>openDetails(d.id));const title=el('div');title.append(btn,el('div','secondary',d.city+' · '+n(d.beds)+' bd / '+n(d.baths)+' ba'),el('div','secondary',d.availability||'Status unknown'));const wrap=el('div','table-address'),url=imageSource(d);if(url){const img=el('img','table-photo');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.addEventListener('error',()=>img.remove(),{once:true});img.src=url;wrap.append(img);}wrap.append(title);addr.append(wrap);tr.append(addr);
+  const addr=el('td','address-cell'),btn=el('button','address',d.address);btn.type='button';btn.addEventListener('click',()=>openDetails(d.id));const title=el('div');title.append(btn,el('div','secondary',d.city+' · '+n(d.beds)+' bd / '+n(d.baths)+' ba'),el('div','secondary',d.availability||'Status unknown'));const wrap=el('div','table-address'),url=imageSource(d);if(url){const img=el('img','table-photo');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.addEventListener('error',()=>img.remove(),{once:true});img.src=url;wrap.append(img);}wrap.append(title,makeHeart(d,true));addr.append(wrap);tr.append(addr);
   const price=el('td','num',money(d.ask));if(d.target!==null&&d.target!==d.ask)price.append(el('div','secondary','Target '+money(d.target)));tr.append(price,el('td','num',money(d.rehab)),el('td','num',money(d.cash)),el('td','num cashflow'+(d.cf!==null&&d.cf<0?' negative':''),money(d.cf)),el('td','num',pct(d.coc)));
   const decision=el('td','verdict',d.decision||'Needs review');if(d.checked)decision.append(el('div','secondary','Checked '+d.checked));tr.append(decision);
   const own=el('td');own.append(statusSelect(d));tr.append(own);tbody.append(tr);
  });
  const empty=$('empty');empty.hidden=rows.length>0;if(!rows.length)empty.replaceChildren(el('strong','','No matching properties'),el('div','','Reset filters or switch views.'));
 }
+async function changeFavorite(id,expected,next){
+ if(state.busy||expected===next)return;
+ busy(true);
+ try{
+  const res=await call('setFavorite',id,expected,next),d=getDeal(id);
+  if(!d||res.id!==id||res.saved!==next)throw new Error('Saved state could not be confirmed. Refresh and retry.');
+  d.saved=res.saved;renderAll();syncDetailHeart(id);notify(res.saved?'Property saved.':'Property removed from Saved.');
+ }catch(e){
+  notify(e.message,true);
+  try{state.data=await call('getDashboard');renderAll();syncDetailHeart(id);}catch(ignore){}
+ }finally{busy(false);}
+}
 async function changeStatus(id,expected,next,control){
  if(state.busy){control.value=expected;return;}if(expected===next)return;
- busy(true);try{const res=await call('setDealStatus',id,expected,next);const d=getDeal(id);if(d){d.ownerStatus=res.status;d.archived=['Pass','Closed','Owned'].includes(res.status)||['sold','off market','withdrawn','expired','owned','pending','under contract'].includes((d.availability||'').toLowerCase())||/^pass\b/i.test(d.decision)||/^pass\b/i.test(d.stage);}notify('Saved: '+res.status);state.data=await call('getDashboard');renderAll();if(state.detailId===id&&$('details').open){const selected=$('detailBody').querySelector('.status-select');if(selected)selected.value=res.status;}}catch(e){control.value=expected;notify(e.message,true);try{state.data=await call('getDashboard');renderAll();}catch(ignore){}}finally{busy(false);}
+ busy(true);try{const res=await call('setDealStatus',id,expected,next);const d=getDeal(id);if(d){d.ownerStatus=res.status;d.archived=['Pass','Closed','Owned'].includes(res.status)||['sold','off market','withdrawn','expired','owned','pending','under contract'].includes((d.availability||'').toLowerCase())||/^pass\b/i.test(d.decision)||/^pass\b/i.test(d.stage);}notify('Saved: '+res.status);state.data=await call('getDashboard');renderAll();if(state.detailId===id&&$('details').open){const selected=$('detailBody').querySelector('.status-select');if(selected)selected.value=res.status;syncDetailHeart(id);}}catch(e){control.value=expected;notify(e.message,true);try{state.data=await call('getDashboard');renderAll();}catch(ignore){}}finally{busy(false);}
 }
 function factGroup(facts){const dl=el('dl','facts');facts.forEach(([label,value])=>{const div=el('div');div.append(el('dt','',label),el('dd','',value));dl.append(div);});return dl;}
 function section(title){const s=el('section','section');s.append(el('h3','',title));return s;}
@@ -372,7 +419,7 @@ async function openDetails(id){
 }
 function renderDetails(data){
  const d=data.deal,f=data.facts,body=$('detailBody');body.replaceChildren();$('detailTitle').textContent=d.address;$('detailKicker').textContent=[d.city,d.zip,d.rank?'Scout rank '+d.rank:'Property review'].filter(Boolean).join(' / ');
- const actions=el('div','detail-actions'),lab=el('label','','My status');const s=statusSelect(d);s.id='detailStatus';lab.htmlFor=s.id;actions.append(lab,s);const url=safeUrl(d.url);if(url){const a=el('a','btn small','Open listing ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';actions.append(a);}body.append(actions);
+ const actions=el('div','detail-actions'),lab=el('label','','My status');const s=statusSelect(d);s.id='detailStatus';lab.htmlFor=s.id;actions.append(lab,s,makeHeart(d,true));const url=safeUrl(d.url);if(url){const a=el('a','btn small','Open listing ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';actions.append(a);}body.append(actions);
  const primaryPhoto=imageSource(d);if(primaryPhoto){const img=el('img','detail-photo');img.alt='Listing photo of '+d.address;img.referrerPolicy='no-referrer';img.addEventListener('error',()=>img.remove(),{once:true});img.src=primaryPhoto;body.append(img);}
  const stats=el('div','detail-stats');[['Net / month',money(d.cf)],['Cash-on-cash',pct(d.coc)],['Cash needed',money(d.cash)],['Rehab',money(d.rehab)]].forEach(([k,v])=>{const x=el('div');x.append(el('div','k',k),el('div','v',v));stats.append(x);});body.append(stats);
  body.append(el('p','verdict',text(d.confidence)),el('p','secondary','Availability: '+text(d.availability)+' · Last status check: '+text(d.checked)+' · Buy-ready gate: '+text(d.gate)));
