@@ -62,7 +62,7 @@ def analyze(property_data, scenario, config):
     coc = cf * 12 / cash
     noi_yield = noi * 12 / total
     yield_ = pre_debt_cash * 12 / total
-    passes = cf > config["min_monthly_cash_flow"] and coc >= config["min_cash_on_cash"]
+    passes = cf >= config["min_monthly_cash_flow"] and coc >= config["min_cash_on_cash"]
     investor_ok = scenario.get("investor_required") is not True or noi_yield >= config["investor_pre_debt_yield"]
     passes = passes and investor_ok
     near_target = (investor_ok and coc >= config["min_cash_on_cash"] and
@@ -73,14 +73,18 @@ def analyze(property_data, scenario, config):
     discount = asking - price
     negotiated = discount > 0
     if negotiated:
-        credible = bool(scenario.get("negotiation_evidence")) and discount <= config["near_hit_max_discount"]
-        qualification = "near_hit" if passes and credible else "conditional" if passes else "failed"
+        within_budget = discount <= config["near_hit_max_discount"]
+        evidence = bool(scenario.get("negotiation_evidence"))
+        qualification = ("near_hit" if evidence else "negotiation_review") if passes and within_budget else "conditional" if passes else "failed"
     else:
         qualification = "qualified" if passes else "near_target" if near_target else "failed"
     return {
         "qualification":qualification, "financial_thresholds_met":passes,
         "buy_ready":False, "price_status":"proposed_not_accepted" if negotiated else "asking_or_above",
-        "price":price, "rehab":scenario["rehab"], "paying_beds":beds, "bed_basis":bed_basis,
+        "price":price, "discount_required":round(max(0,discount),2),
+        "discount_fraction_of_ask":round(max(0,discount)/asking,6),
+        "seller_flexibility_evidence":bool(scenario.get("negotiation_evidence")),
+        "rehab":scenario["rehab"], "paying_beds":beds, "bed_basis":bed_basis,
         "funding":scenario.get("lender") if loan else "all_cash", "loan_amount":loan,
         "annual_interest_rate":rate, "loan_term_years":years,
         "closing_costs":scenario["closing_costs"], "holding_costs":scenario["holding_costs"],
