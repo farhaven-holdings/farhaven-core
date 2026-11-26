@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v9",
+  "version": "2026-11-26.v10",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -106,17 +106,144 @@
     "closing_fraction": 0.03,
     "holding_costs": 2000,
     "other_upfront": 0,
-    "annual_tax_fraction": 0.035,
-    "monthly_insurance": 180,
     "other_monthly_costs": 0,
     "ltv": 0.8,
     "minimum_loan": 75000,
     "annual_interest_rate": 0.075,
     "loan_term_years": 30,
-    "basis": "Illustrative screening only: prior discussion anchors 80% LTV, 7.5%, 30 years, 3% closing, $75k lender minimum; $10k rehab, $2k holding, 3.5% of ask annual tax proxy, $180 monthly insurance and no additional known owner costs are provisional modeling assumptions, not actual quotes or tax bills. Verify HOA, furnishing, utilities, operator terms and property-specific costs. Separate from validated scenarios."
+    "basis": "Illustrative screening only, not actual quotes: 80% LTV, 7.5%, 30 years, 3% closing, $75k lender minimum; $10k rehab and $2k holding are provisional. Local tax and insurance estimates from expense_model. No additional known owner costs assumed; verify utilities, fees, furnishing, operator terms, coverage and assessments. Tax market-value proxy held fixed across negotiation."
   },
   "sober_living_review_zips": [
     "48221",
     "48235"
-  ]
+  ],
+  "expense_model": {
+    "version": "2026-11-26.v1",
+    "millage_year": 2025,
+    "millage_source": "https://www.michigan.gov/taxes/property/estimator/related/millage-rates",
+    "assessment_fraction": 0.5,
+    "administration_fraction": 0.01,
+    "city_nonhomestead_mills": {
+      "detroit": {
+        "Detroit City": 82.1844
+      },
+      "warren": {
+        "Center Line": 70.1689,
+        "Eastpointe": 67.2248,
+        "Fitzgerald": 73.0021,
+        "Van Dyke": 70.9945,
+        "Warren Consolidated": 67.8289,
+        "Warren Woods": 71.1489
+      },
+      "center line": {
+        "Center Line": 70.6817,
+        "Van Dyke": 71.5073
+      },
+      "eastpointe": {
+        "Eastpointe": 76.3959,
+        "South Lake": 79.172
+      },
+      "southfield": {
+        "Southfield": 67.6801,
+        "Birmingham": 65.229,
+        "Oak Park": 70.1169,
+        "Birmingham/Southfield transfer": 64.061,
+        "Southfield/Birmingham transfer": 68.8481
+      },
+      "wyandotte": {
+        "Wyandotte": 71.1555
+      },
+      "taylor": {
+        "Taylor": 67.4569
+      },
+      "trenton": {
+        "Trenton": 78.7625,
+        "Riverview": 74.5996
+      },
+      "brownstown": {
+        "Taylor": 55.173,
+        "Gibraltar": 62.0335,
+        "Woodhaven": 62.6816
+      }
+    },
+    "insurance_round_up": 50,
+    "insurance_samples": [
+      {
+        "id": "fairmount",
+        "city": "Detroit",
+        "annual": 1343,
+        "status": "servicer_paid",
+        "source": "Rocket statement 737930479-1392.pdf, insurance paid $1343"
+      },
+      {
+        "id": "20200-monte-vista",
+        "city": "Detroit",
+        "annual": 1419,
+        "status": "historical_eoi_cancelled",
+        "source": "https://mail.google.com/mail/u/0/#all/1a0c9e77074637ca"
+      },
+      {
+        "id": "ilene",
+        "city": "Detroit",
+        "annual": 1632.6,
+        "status": "historical_eoi",
+        "source": "https://mail.google.com/mail/u/0/#all/1a0c9da093c8364c"
+      },
+      {
+        "id": "greenlawn",
+        "city": "Detroit",
+        "annual": 1681.8,
+        "status": "prospective_eoi",
+        "source": "https://mail.google.com/mail/u/0/#all/1a2142c0a0a36d12"
+      },
+      {
+        "id": "mendota",
+        "city": "Detroit",
+        "annual": 2298,
+        "status": "quote_before_paid_in_full_discount",
+        "source": "https://mail.google.com/mail/u/0/#all/1a20a265f3791621"
+      },
+      {
+        "id": "wyandotte-14th",
+        "city": "Wyandotte",
+        "annual": 1046,
+        "status": "prospective_eoi",
+        "source": "https://mail.google.com/mail/u/0/#all/1a1ebaad8cd00ec1"
+      }
+    ],
+    "tax_observations": [
+      {
+        "id": "fairmount",
+        "city": "Detroit",
+        "monthly_escrow_tax": 296.81,
+        "annualized": 3561.72,
+        "status": "servicer_budget_not_tax_bill",
+        "source": "Rocket statement 737930479-1392.pdf"
+      },
+      {
+        "id": "chalmers",
+        "city": "Warren",
+        "amount": 3492.66,
+        "status": "single_installment_period_unconfirmed_excluded_from_annual_calibration",
+        "source": "https://docs.google.com/spreadsheets/d/1wNGXgpNp-8XIhJBjQl8V_-VklMuDyGTR-l9f6urqqgI/edit#gid=60543266",
+        "row": 256
+      }
+    ],
+    "insurance_reference_city": "Detroit",
+    "minimum_city_insurance_samples": 3,
+    "downside_insurance_multiplier": 1.25,
+    "master_lease_reserve_breakdown": {
+      "maintenance": 0.05,
+      "capital_expenditures": 0.05
+    },
+    "conventional_reference": {
+      "maintenance": 0.05,
+      "capital_expenditures": 0.05,
+      "vacancy": 0.05,
+      "management": 0.08,
+      "status": "illustrative, not applied to operator share; verify contract and property condition",
+      "source": "https://www.biggerpockets.com/blog/real-estate-1311"
+    },
+    "notes": "Use prospective non-PRE tax estimate or SEV first; price proxy uses ask or sourced market value, not negotiated price. City fallback uses maximum district rate, includes ad valorem special assessment mills; 1% admin allowance; flat assessments extra. Insurance median rounded up; thin-city sample falls back to Detroit, not percentage of purchase. Historical quotes are not current or use-specific coverage. Existing 10% reserve kept; owner-paid utilities/management/collection risks must be added separately when applicable."
+  }
 }
