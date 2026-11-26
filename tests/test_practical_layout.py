@@ -50,3 +50,17 @@ class PracticalLayoutTests(unittest.TestCase):
         self.assertEqual(result["bathroom_alternatives"],[main,upper])
     def test_no_practicality_remains_research_only(self):
         self.assertEqual(assess_practicality({"added_full_bathrooms":1})["status"],"research_only")
+
+    def test_good_design_does_not_require_digitized_geometry(self):
+        proposal=bath("other_occupied_level","preferred")
+        del proposal["geometry"]
+        self.assertEqual(assess_practicality(proposal)["status"],"conditional_practical_option")
+
+    def test_remaining_room_design_must_be_explained(self):
+        proposal=bath("main_living_level",remaining_space_design="")
+        self.assertEqual(assess_practicality(proposal)["reason"],"describe_resulting_room_shape_and_use")
+
+    def test_optional_geometry_catches_unallocated_space(self):
+        proposal=bath("main_living_level")
+        proposal["geometry"]["after"][0]["rectangles"]=[[0,0,7,5]]
+        self.assertEqual(assess_practicality(proposal)["reason"],"unallocated_residual_space")
