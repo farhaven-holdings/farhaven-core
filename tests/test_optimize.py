@@ -1,6 +1,7 @@
 import unittest
 from test_pipeline import CONFIG, TODAY, prop, scenario
 from run import run
+from test_practical_layout import geometry
 
 MANIFEST=[{"id":"plan","kind":"floorplan","source_url":"https://example.com/plan"},
           {"id":"photo","kind":"photo","source_url":"https://example.com/photo"}]
@@ -8,6 +9,7 @@ OBS=[{"media_id":m["id"],"basis":"direct_visual","observation":"synthetic test e
 PROPOSAL={"location":"bonus room","evidence_refs":["plan"],"added_bedrooms":1,
           "incremental_rehab":5000,"cost_source":"test estimate",
           "incremental_monthly_costs":0,"baseline_scenario_index":0,
+          "geometry":geometry("bedroom"),
           "practicality":{"resident_use":"fixture shared housing",
               "access_route":"existing hall","remaining_common_space":"separate living and dining",
               "remaining_bedrooms":"all existing rooms retained","dimensions_and_clearances":"fixture room measurements",
