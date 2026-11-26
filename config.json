@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v1",
+  "version": "2026-11-26.v2",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -8,7 +8,7 @@
   "investor_pre_debt_yield": 0.2,
   "near_hit_max_discount": 10000,
   "preferred_rehab_max": 10000,
-  "listing_max_age_days": 7,
+  "listing_max_age_days": 0,
   "market_groups": {
     "detroit": {
       "cities": [
@@ -91,5 +91,5 @@
     "Lathrup Village",
     "Ferndale"
   ],
-  "notes": "Owner heuristics are not operator commitments. Reserve base is monthly owner rent; confirm if owner intended a different base. Seven-day freshness window is a provisional safety policy; refresh active shortlist on every live scan. Price ceilings are search hints, not hard exclusions."
+  "notes": "Market rates are owner planning assumptions, not operator commitments. Reserve modeled at 10% of owner rent; basis provisional. Fresh status check required on scan date. Price ceilings and cash-flow targets are not hard discovery exclusions. Eastpointe rate is an unverified extrapolation."
 }
