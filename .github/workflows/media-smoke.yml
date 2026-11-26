@@ -1,0 +1,25 @@
+name: Gentner public floorplan smoke test
+on:
+  push:
+    branches: ['foundation/deal-screening']
+    paths: ['.github/workflows/media-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Retrieve two public tour files without credentials or access workarounds
+        run: |
+          mkdir -p media
+          base='https://media.relahq.com/public/styles/kb_full/s3/property-docs/prop-nid-273606966'
+          curl --fail --silent --show-error --max-time 25 --max-filesize 10000000 "$base/witharea0_20777-gentner-street-warren-mi-us_1.jpg" -o media/main.jpg
+          curl --fail --silent --show-error --max-time 25 --max-filesize 10000000 "$base/witharea0_20777-gentner-street-warren-mi-us_0.jpg" -o media/basement.jpg
+          file media/*.jpg
+          python -c "from pathlib import Path; import hashlib; files=list(Path('media').glob('*.jpg')); assert len(files)==2; [(print(p, len(b), hashlib.sha256(b).hexdigest()), (b.startswith(bytes.fromhex('ffd8ff')) and b.endswith(bytes.fromhex('ffd9'))) or (_ for _ in ()).throw(ValueError('Not JPEG'))) for p in files for b in [p.read_bytes()]]"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gentner-floorplans
+          path: media/*.jpg
+          retention-days: 1
