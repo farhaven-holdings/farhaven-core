@@ -16,6 +16,8 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - name: Replay the 58 historical candidates and run the independent validator
         run: python replay_smoke.py
+      - name: Generate the native test-workbook replay plan
+        run: python replay_sheet_plan.py
       - name: Package verified core for local execution
         run: git archive --format=zip --output=farhaven-core.zip HEAD
       - uses: actions/upload-artifact@v4

@@ -16,7 +16,7 @@ from execution_risk import assess
 def same(a,b):
     if type(a) in (int,float) and type(b) in (int,float):
         return abs(a-b)<1e-8
-    return (a or "")==(b or "")
+    return ("" if a is None else a)==("" if b is None else b)
 
 def owned_preliminary(old, finance, pid, best_ids):
     # A formula-linked Best entry would otherwise change indirectly without publication.
