@@ -7,6 +7,7 @@ from pathlib import Path
 from filter_deals import filter_listings
 from analyze_deal import analyze
 from scenarios import generate, shortlist
+from analyze_layout import review_layout, evaluate_conversion
 
 def run(payload, config, as_of):
     rows = filter_listings(payload["properties"], config, as_of)
@@ -15,8 +16,16 @@ def run(payload, config, as_of):
         if row["status"] != "candidate":
             row["scenarios"] = []
             continue
+        row["layout_review"] = review_layout(p, config)
         inputs = p.get("scenarios") or generate(p, config)
         row["scenarios"] = [analyze(p, s, config) for s in inputs]
+        row["layout_scenarios"] = []
+        for proposal in p.get("layout_proposals", []):
+            index = proposal.get("baseline_scenario_index")
+            if type(index) is not int or not 0 <= index < len(inputs):
+                row["layout_scenarios"].append({"status":"needs_evidence", "reason":"baseline_scenario_index_required"})
+            else:
+                row["layout_scenarios"].append(evaluate_conversion(p, inputs[index], proposal, config))
         if not inputs:
             row["underwriting_status"] = "missing_cost_or_financing_inputs"
     return {"as_of":as_of.isoformat(), "config_version":config["version"],
