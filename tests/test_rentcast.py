@@ -23,9 +23,12 @@ class RentCastTests(unittest.TestCase):
         self.assertIsNone(p["listing_url"])
         self.assertEqual(screen(p, CONFIG, TODAY)["status"],"candidate")
 
-    def test_stale_provider_status(self):
+    def test_stale_provider_status_is_discovery_only(self):
         p = normalize(RAW | {"lastSeenDate":"2026-11-01T10:00:00Z"}, TODAY)
-        self.assertEqual(screen(p,CONFIG,TODAY)["status"],"review")
+        self.assertEqual(screen(p,CONFIG,TODAY)["status"],"candidate")
+        self.assertEqual(p["provider_last_seen_age_days"],25)
+        self.assertTrue(p["availability_requires_verification"])
+        self.assertEqual(screen(p,CONFIG,TODAY)["reason"],"provider_active_requires_verification")
 
     def test_inactive_not_sold(self):
         p = normalize(RAW | {"status":"Inactive"},TODAY)
