@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v11",
+  "version": "2026-11-26.v12",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -21,10 +21,15 @@
         "6": 95000
       },
       "stretch": {
+        "3": 50000,
         "4": 75000,
         "5": 95000,
         "6": 130000
-      }
+      },
+      "discovery_zips": [
+        "48221",
+        "48235"
+      ]
     },
     "macomb": {
       "cities": [
@@ -270,5 +275,17 @@
       "method_source": "https://www.michigan.gov/en/difs/News-and-Outreach/faq/insurance/info-purchasing-home-insurance",
       "notes": "Screening heuristic only, not an actuarial rating model. Use median premium per dwelling coverage dollar if sourced comparable coverage, otherwise median premium per above-grade sqft, then provider living area as unverified proxy (may include basement), then 350 sqft per listed bedroom as provisional fallback. Floor $1350 from rounded Detroit sample minimum; no artificial upper cap. Flag extrapolation outside calibration range and all intended-use, coverage and territory uncertainties."
     }
+  },
+  "discovery": {
+    "price_tier": "stretch",
+    "minimum_price": 0,
+    "provider_cap": 100,
+    "max_split_depth": 12,
+    "property_types": [
+      "singleFamily",
+      "multiFamily",
+      "townhome"
+    ],
+    "large_home_policy": "use highest configured tier as open-ended bedroom minimum; higher-priced exceptions require explicit property-specific evidence"
   }
 }
