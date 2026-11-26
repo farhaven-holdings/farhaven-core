@@ -57,7 +57,16 @@ def validate_config(c):
         require(type(layout.get(key)) is int and layout[key]>0,f"Invalid layout {key}")
     if c.get("preliminary_screen"):
         p=c["preliminary_screen"]
-        for key in ("minimum_price_for_model","rehab","closing_fraction","holding_costs","other_upfront","annual_tax_fraction","monthly_insurance","other_monthly_costs","ltv","minimum_loan","annual_interest_rate","loan_term_years"):
+        for key in ("minimum_price_for_model","rehab","closing_fraction","holding_costs","other_upfront","other_monthly_costs","ltv","minimum_loan","annual_interest_rate","loan_term_years"):
             require(number(p.get(key)),f"Invalid preliminary {key}")
         require(0 < p["ltv"] <= 1 and p["loan_term_years"]>0 and p["annual_interest_rate"]<1 and bool(p.get("basis")),"Invalid preliminary funding or provenance")
+    e=c["expense_model"]
+    require(0<e["assessment_fraction"]<=1 and 0<=e["administration_fraction"]<1,"Invalid assessment assumptions")
+    require(e["insurance_round_up"]>0 and e["minimum_city_insurance_samples"]>0,"Invalid insurance calibration")
+    for city,rates in e["city_nonhomestead_mills"].items():
+        require(bool(rates) and all(number(x) and 0<x<200 for x in rates.values()),"Invalid millage: "+city)
+    require(len({x["id"] for x in e["insurance_samples"]})==len(e["insurance_samples"]),"Duplicate insurance sample")
+    require(all(number(x["annual"]) and x["annual"]>0 and x.get("source") for x in e["insurance_samples"]),"Invalid insurance sample")
+    require(sum(x["city"]==e["insurance_reference_city"] for x in e["insurance_samples"])>=e["minimum_city_insurance_samples"],"Insufficient fallback insurance data")
+    require(abs(sum(e["master_lease_reserve_breakdown"].values())-c["reserve_rate"])<1e-9,"Reserve components must equal configured reserve")
     return c
