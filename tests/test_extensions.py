@@ -160,3 +160,16 @@ class Extensions(unittest.TestCase):
         pick = run({"properties":[p]},CONFIG,TODAY)["shortlist"][0]
         self.assertEqual(pick["scenario"]["qualification"],"qualified")
         self.assertEqual(pick["scenario"]["discount_required"],0)
+
+    def test_discount_can_close_cash_flow_gap(self):
+        p = prop(bedrooms=4, legal_paying_beds=4,
+                 cost_estimates=costs(rehab=5000,monthly_taxes=320,monthly_insurance=180),
+                 financing_options=[financing()])
+        out = run({"properties":[p]},CONFIG,TODAY)
+        pick = out["shortlist"][0]
+        self.assertLess(pick["asking_price_scenario"]["net_monthly_cash_flow"],1000)
+        self.assertGreaterEqual(pick["scenario"]["net_monthly_cash_flow"],1000)
+        self.assertGreater(pick["scenario"]["discount_required"],0)
+        self.assertLessEqual(pick["scenario"]["discount_required"],10000)
+        self.assertEqual(pick["scenario"]["qualification"],"negotiation_review")
+        self.assertIsNotNone(pick["preferred_return_scenario"])
