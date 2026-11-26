@@ -8,3 +8,6 @@ Build the smallest deterministic solution that meets the acceptance tests.
 - Write regression tests for corrections; do not change expected values merely to make tests pass.
 - Run python -m unittest discover -s tests -v and report actual results. No claim of live API coverage or successful publication without evidence.
 - Never commit secrets, actual tenant data or API payloads. Never publish or contact anyone from the screening engine.
+
+- The $1,000 monthly net CF target is not a discovery exclusion. Test asking price and a bounded discount corridor up to $10k; retain mathematically viable negotiation cases even before seller willingness is confirmed. Label all unaccepted offers conditional; no buy-ready claim.
+- Prefer CF and CoC over rehab size; rehab alone is not a rejection. Keep review candidates even if not among top five. Report actual asking-price economics and the smallest tested qualifying discount using the same funding.
