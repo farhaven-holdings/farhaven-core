@@ -10,6 +10,7 @@ from pathlib import Path
 from annotate_floorplan import annotate
 from media_intake import register_image
 from analyze_layout import assess_practicality
+from layout_geometry import zone_matches_geometry
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -30,13 +31,16 @@ def render(source, output, spec):
         raise ValueError("No location proposal; document no feasible option separately")
     zones=[]
     for proposal in proposals:
-        if assess_practicality(proposal)["status"]!="conditional_practical_option":
+        review=assess_practicality(proposal)
+        if review["status"]!="conditional_practical_option":
             raise ValueError("Practicality review not passed")
         if manifest["id"] not in proposal.get("evidence_refs",[]):
             raise ValueError("Proposal lacks matching plan evidence")
         zone=proposal.get("zone")
         if not isinstance(zone,dict) or not proposal.get("location"):
             raise ValueError("Explicit location and normalized geometry required")
+        if not zone_matches_geometry(zone,proposal["geometry"],review["geometry_review"]):
+            raise ValueError("Drawn zone does not match validated room allocation")
         zones.append({**zone,"kind":"bathroom" if proposal.get("added_full_bathrooms",0)>0 else "bedroom"})
     width,height=spec["width"],spec["height"]
     if manifest["width"] is not None and (width,height)!=(manifest["width"],manifest["height"]):
