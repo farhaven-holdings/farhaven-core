@@ -10,11 +10,13 @@ from scenarios import generate, shortlist
 from analyze_layout import review_layout, evaluate_conversion
 from media_review import review_media
 from estimate_rehab import estimate_rehab
+from preliminary_screen import screening_inputs
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
         rehab_catalog = json.loads(Path(__file__).with_name('rehab_rates.json').read_text())
     rows = filter_listings(payload["properties"], config, as_of)
+    preview_rows = []
     for row in rows:
         p = row["property"]
         if row["status"] != "candidate":
@@ -38,9 +40,18 @@ def run(payload, config, as_of, rehab_catalog=None):
                 row["layout_scenarios"].append(evaluate_conversion(p, inputs[index], proposal, config))
         if not inputs:
             row["underwriting_status"] = "missing_cost_or_financing_inputs"
+            proxy = screening_inputs(p, config)
+            if proxy is not None:
+                row["screening_assumptions"] = proxy["screening_assumptions"]
+                row["screening_scenarios"] = [analyze(proxy,s,config) for s in generate(proxy,config)]
+                preview_rows.append({**row,"scenarios":row["screening_scenarios"]})
     return {"as_of":as_of.isoformat(), "config_version":config["version"],
             "fetched_count":len(payload["properties"]),
             "discovery_counts":dict(Counter(r["status"] for r in rows)),
+            "discovery_reasons":dict(Counter(r["reason"] for r in rows)),
+            "screening_shortlist":shortlist(preview_rows,config),
+            "screening_mode":"illustrative investigation only; no publication",
+            "screening_candidate_count":len(preview_rows),
             "qualification_counts":dict(Counter(s["qualification"] for r in rows for s in r["scenarios"])),
             "shortlist":shortlist(rows, config), "rows":rows}
 
