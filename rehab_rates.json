@@ -1,6 +1,6 @@
 {
-  "version": "2026-11-26.v1",
-  "status": "Historical conversation references, pending invoice/quote reconciliation",
+  "version": "2026-11-26.v2",
+  "status": "Mix of tracker-recorded paid amounts and historical estimates; see per-row status",
   "rates": [
     {
       "id": "paint_room",
@@ -19,8 +19,9 @@
       "low": 280,
       "high": 280,
       "contractor": "Kristopher",
-      "evidence": "Historical quote, 19929 Monte Vista turnover discussion",
-      "status": "historical_quote"
+      "evidence": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 5, Paid Amount",
+      "status": "tracker_recorded_paid",
+      "date": "2026-07-30"
     },
     {
       "id": "blind_material",
@@ -47,26 +48,13 @@
       "unit": "vanity",
       "low": 125,
       "high": 125,
-      "evidence": "20200 Monte Vista historical tracker amount recalled in Taylor discussion",
-      "status": "historical_reference"
+      "evidence": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 9, Paid Amount",
+      "status": "tracker_recorded_paid",
+      "date": "2026-07-31",
+      "contractor": "Damon"
     }
   ],
   "scope_comparables": [
-    {
-      "property": "20200 Monte Vista",
-      "scope": "cabinet paint",
-      "amount": 275
-    },
-    {
-      "property": "20200 Monte Vista",
-      "scope": "kitchen/bath LVP",
-      "amount": 1165.52
-    },
-    {
-      "property": "20200 Monte Vista",
-      "scope": "stairs carpet",
-      "amount": 400
-    },
     {
       "property": "20135 Ilene (exact tracker to verify)",
       "scope": "kitchen refresh",
@@ -76,7 +64,71 @@
       "property": "20135 Ilene (exact tracker to verify)",
       "scope": "flooring",
       "amount": 1800
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "electrical",
+      "amount": 2700,
+      "date": "2026-07-24",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 2, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "stove + fridge",
+      "amount": 500,
+      "date": "2026-07-31",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 3, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "interior paint walls trim doors",
+      "amount": 875,
+      "date": "2026-07-27",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 4, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "stairs carpet",
+      "amount": 400,
+      "date": "2026-07-28",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 6, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "cabinet paint",
+      "amount": 275,
+      "date": "2026-07-27",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 7, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "kitchen/bath LVP",
+      "amount": 1165.52,
+      "date": "2026-07-31",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 8, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "broken kitchen window",
+      "amount": 500,
+      "date": "2026-07-28",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 15, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "AC condenser and coil",
+      "amount": 4500,
+      "date": "2026-08-04",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 26, Paid Amount"
     }
   ],
-  "notes": "Scope comparables are not unit rates. Do not automatically price whole-house work from them. All records need original evidence before being labeled paid."
+  "notes": "Historical project totals are scope comparables, not unit rates. Paid means recorded as paid in tracker, not independently reconciled to bank records. Verify scope and current prices."
 }
