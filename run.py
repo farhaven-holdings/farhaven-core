@@ -14,6 +14,7 @@ from preliminary_screen import screening_inputs
 from optimize_deal import optimize, improvement_queue, capacity_review
 from enrich_listings import merge_evidence
 from validate_config import validate_config, validate_catalog
+from refinance import refinance
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
@@ -52,6 +53,7 @@ def run(payload, config, as_of, rehab_catalog=None):
                 inputs = generate(proxy,config)
                 row["screening_scenarios"] = [analyze(proxy,s,config) for s in inputs]
                 preview_rows.append({**row,"scenarios":row["screening_scenarios"]})
+        row["refinance_scenarios"] = [refinance(x.get("acquisition",{}),x.get("exit_terms",{}),config) for x in p.get("refinance_scenarios",[])]
         row["improvement_scenarios"] = optimize(p, inputs, row, config)
         row["capacity_research"] = capacity_review(p, inputs, row, config)
     return {"as_of":as_of.isoformat(), "config_version":config["version"],
