@@ -78,3 +78,49 @@ test('legacy RPC registry supports both favorite operations without changing own
  f.setEmail('other@example.com');assert.throws(()=>f.c.setDealStatus('P1',true,false,'favorite'),/Access denied/);
  assert.equal(f.writes.length,2);
 });
+
+
+function mapResponse(streetNumber='123',street='Demo Street',zip='48180',type='ROOFTOP',extra={}){
+ const component=(type,short_name,long_name=short_name)=>({types:[type],short_name,long_name});
+ return {status:'OK',results:[{types:['street_address'],geometry:{location_type:type,location:{lat:42.23,lng:-83.26}},address_components:[component('street_number',streetNumber),component('route','Demo St',street),component('postal_code',zip),component('administrative_area_level_1','MI'),component('country','US')],...extra}]};
+}
+test('map matching refuses mismatched numbers, ZIPs, centroids, partials, and ambiguous matches',()=>{
+ const f=fake(),g=(r)=>f.c.geocodeMatch_(r,'123 Demo St','48180');
+ assert.equal(g(mapResponse()).lat,42.23);
+ assert.equal(g(mapResponse('124')),null);
+ const wrongStreet=mapResponse();wrongStreet.results[0].address_components[1].short_name='Other Rd';wrongStreet.results[0].address_components[1].long_name='Other Road';
+ assert.equal(g(wrongStreet),null);
+ assert.equal(g(mapResponse('123','Demo Street','48181')),null);
+ assert.equal(g(mapResponse('123','Demo Street','48180','APPROXIMATE')),null);
+ assert.equal(g(mapResponse('123','Demo Street','48180','ROOFTOP',{partial_match:true})),null);
+ const double=mapResponse();double.results.push(double.results[0]);assert.equal(g(double),null);
+});
+test('map RPC sends only canonical address, caches exact match, fails closed for arbitrary IDs and unauthorized owner',()=>{
+ const f=fake();f.cells.Deals[1][4]='48180';f.cells.Deals[2][4]='48180';const calls=[],cache=new Map();
+ f.c.CacheService={getUserCache:()=>({get:k=>cache.get(k)||null,put:(k,v,ttl)=>{assert.equal(ttl,21600);cache.set(k,v);}})};
+ Object.assign(f.c.Utilities,{DigestAlgorithm:{SHA_256:'sha'},computeDigest:(_,s)=>s,base64EncodeWebSafe:s=>s});
+ f.c.Maps={newGeocoder:()=>({setRegion(){return this;},setBounds(){return this;},geocode(address){calls.push(address);return mapResponse();}})};
+ assert.throws(()=>f.c.getDashboard({op:'locations',ids:['P1','missing']}),/Property not found/);assert.equal(calls.length,0);
+ assert.throws(()=>f.c.getDashboard({op:'locations',ids:['P1','P1']}),/distinct property IDs/);
+ assert.throws(()=>f.c.getDashboard({op:'locations',ids:Array.from({length:13},(_,i)=>'P'+i)}),/distinct property IDs/);
+ assert.throws(()=>f.c.getDashboard({op:'arbitrary'}),/Invalid dashboard request/);
+ const a=f.c.getDashboard({op:'locations',ids:['P1','P2']}).locations;
+ assert.equal(a[0].id,'P1');assert.equal(a[0].key,JSON.stringify(['123 Demo St','Taylor','48180']));assert.equal(a[0].point.lat,42.23);assert.equal(a[1].point,null);
+ assert.deepEqual(calls,['123 Demo St, Taylor, MI 48180, USA','124 Demo St, Taylor, MI 48180, USA']);
+ f.c.getDashboard({op:'locations',ids:['P1','P2']});assert.equal(calls.length,2);
+ f.setEmail('other@example.com');assert.throws(()=>f.c.getDashboard({op:'locations',ids:['P1']}),/Access denied/);
+ assert.equal(f.writes.length,0);
+});
+test('basemap bounds and size are validated; map errors do not affect dashboard',()=>{
+ const f=fake(),calls=[];
+ const fakeMap={setCenter(lat,lng){calls.push([lat,lng]);return this;},setZoom(z){calls.push(z);return this;},setSize(w,h){calls.push([w,h]);return this;},setFormat(v){calls.push(v);return this;},getMapImage(){return [1,2,3];}};
+ f.c.Maps={newStaticMap:()=>fakeMap,StaticMap:{Format:{PNG:'png'}}};
+ f.c.Utilities.base64Encode=()=> 'iVBORw0KGgoAAAA';
+ assert.throws(()=>f.c.getDashboard({op:'map',view:{lat:90,lng:-83.2,zoom:10}}),/Invalid Detroit-area/);assert.equal(calls.length,0);
+ assert.throws(()=>f.c.getDashboard({op:'map',view:{lat:42.3,lng:-83.2,zoom:18}}),/Invalid Detroit-area/);
+ const result=f.c.getDashboard({op:'map',view:{lat:42.3,lng:-83.2,zoom:11}});
+ assert.equal(result.width,640);assert.equal(result.height,520);assert.ok(result.base64.startsWith('iVBORw0KGgo'));assert.deepEqual(calls,[[42.3,-83.2],11,[640,520],'png']);
+ f.c.Maps.newStaticMap=()=>{throw Error('quota');};
+ assert.throws(()=>f.c.getDashboard({op:'map',view:{lat:42.3,lng:-83.2,zoom:11}}),/temporarily unavailable/);
+ assert.equal(f.c.getDashboard().deals.length,4);assert.equal(f.writes.length,0);
+});

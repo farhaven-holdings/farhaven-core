@@ -13,12 +13,35 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
     {id:'P3',address:'789 Pine Road',city:'Southfield',beds:4,baths:1,availability:'Unverified',stage:'REVIEW',decision:'REVIEW',ownerStatus:'New',ask:162000,target:150000,rehab:8000,cash:47000,cf:1329,coc:.337,rent:3200,rank:3,archived:false,photo:'https://images.example.test/broken.jpg'},
     {id:'P4',address:'555 Forest Lane',city:'Detroit',beds:4,baths:2,availability:'Unverified',stage:'PASS',decision:'PASS - full gut rehab',ownerStatus:'New',ask:45000,rehab:60000,cash:105000,cf:800,coc:.09,rank:null,archived:true}];
   const notes={},favorites={};const isSaved=d=>Object.hasOwn(favorites,d.id)?favorites[d.id]:['Interested','Investigating','Offer Sent','Under Contract','Hold'].includes(d.ownerStatus);const data=()=>({deals:JSON.parse(JSON.stringify(deals.map(d=>({...d,saved:isSaved(d)})))),bestIds:['P1','P2','P3'],ownerStates:['New','Interested','Investigating','Offer Sent','Under Contract','Hold','Pass','Closed'],guidance:'Historical replay preview; status, rent, rehab and funding require verification.',refreshedAt:'Nov 26, 10:00 AM ET',lastLog:{date:'2026-11-26',type:'Synthetic fixture',result:'Preview data only',gaps:'No live requests.'}});
-  const handlers={getDashboard:()=>data(),getDealDetails:id=>({deal:{...deals.find(d=>d.id===id),saved:isSaved(deals.find(d=>d.id===id))},facts:{share:.4},evidence:{notes:'Synthetic note <script>text</script>'},scenarios:[{name:'Synthetic DSCR case',price:124900,rehab:0,cash:32000,cf:1656,coc:.488,selection:'RECOMMENDED'}],ownerNote:notes[id]||''}),setDealStatus:(id,expected,next,operation)=>{const d=deals.find(x=>x.id===id);if(operation==='favorite'){if(typeof expected!=='boolean'||typeof next!=='boolean'||isSaved(d)!==expected)throw Error('stale or invalid favorite');favorites[id]=next;return{id,saved:next};}if(operation!==undefined&&operation!=='status')throw Error('Invalid operation');if(d.ownerStatus!==expected)throw Error('stale');d.ownerStatus=next;d.archived=next==='Pass'||next==='Closed';return {id,status:next}},saveDealNote:(id,expected,note)=>{if((notes[id]||'')!==expected)throw Error('stale');notes[id]=note;return{id,note}}};
+  window.mapRequests=[];window.failMap=false;
+  function mockMap(request){
+   if(!request)return data();
+   window.mapRequests.push(JSON.parse(JSON.stringify(request)));
+   if(request.op==='locations'){
+    const coords={P1:{lat:42.23,lng:-83.27,precision:'ROOFTOP'},P2:{lat:42.20,lng:-83.15,precision:'ROOFTOP'},P4:{lat:42.37,lng:-83.12,precision:'ROOFTOP'}};
+    return {locations:request.ids.map(id=>{const d=deals.find(x=>x.id===id);return {id,key:JSON.stringify([d.address||'',d.city||'',d.zip||'']),point:coords[id]||null};})};
+   }
+   if(request.op==='map'){
+    if(window.failMap)throw Error('Google basemap temporarily unavailable. Retry Map or use Cards/Table.');
+    const canvas=document.createElement('canvas');canvas.width=640;canvas.height=520;const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#e8eadf';ctx.fillRect(0,0,640,520);ctx.strokeStyle='#fffdfa';ctx.lineWidth=5;
+    for(let i=40;i<640;i+=55){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i-35,520);ctx.stroke();}
+    for(let i=35;i<520;i+=55){ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(640,i+35);ctx.stroke();}
+    ctx.fillStyle='#135540';ctx.font='16px Arial';ctx.fillText('Synthetic map fixture — not geographic data',18,500);
+    return {base64:canvas.toDataURL('image/png').split(',')[1],width:640,height:520};
+   }
+   throw Error('Unexpected mock request');
+  }
+  const handlers={getDashboard:mockMap,getDealDetails:id=>({deal:{...deals.find(d=>d.id===id),saved:isSaved(deals.find(d=>d.id===id))},facts:{share:.4},evidence:{notes:'Synthetic note <script>text</script>'},scenarios:[{name:'Synthetic DSCR case',price:124900,rehab:0,cash:32000,cf:1656,coc:.488,selection:'RECOMMENDED'}],ownerNote:notes[id]||''}),setDealStatus:(id,expected,next,operation)=>{const d=deals.find(x=>x.id===id);if(operation==='favorite'){if(typeof expected!=='boolean'||typeof next!=='boolean'||isSaved(d)!==expected)throw Error('stale or invalid favorite');favorites[id]=next;return{id,saved:next};}if(operation!==undefined&&operation!=='status')throw Error('Invalid operation');if(d.ownerStatus!==expected)throw Error('stale');d.ownerStatus=next;d.archived=next==='Pass'||next==='Closed';return {id,status:next}},saveDealNote:(id,expected,note)=>{if((notes[id]||'')!==expected)throw Error('stale');notes[id]=note;return{id,note}}};
   let success=()=>{},failure=()=>{};const run={withSuccessHandler:f=>{success=f;return run},withFailureHandler:f=>{failure=f;return run}};for(const key in handlers)run[key]=(...args)=>{try{success(handlers[key](...args))}catch(e){failure({message:e.message})}};// Simulate the deployed iframe exposing only the pre-favorites RPC names.
   window.google={script:{run}};
  });
  const dataUrl='data:text/html;charset=utf-8,'+encodeURIComponent(html);await page.goto(dataUrl);await page.getByText('3 of 3 properties').waitFor();
  await page.locator('#dealCards .listing').first().waitFor();assert.equal(await page.locator('#dealCards .listing').count(),3);
+ assert.equal(await page.evaluate(()=>window.mapRequests.length),0,'default Cards must not call map services');
+ assert.equal(await page.locator('#research').evaluate(n=>n.open),false);
+ await page.locator('#research summary').click();await page.locator('#guidance').waitFor({state:'visible'});
+ assert.match(await page.locator('#guidance').textContent(),/require verification/);await page.locator('#research summary').click();
  assert.equal(await page.evaluate(()=>typeof window.google.script.run.setFavorite),'undefined','fixture must reproduce missing new RPC');
  await page.waitForFunction(()=>{const image=document.querySelector('#dealCards .listing:first-child .photo-stage img');return image&&image.complete&&image.naturalWidth>0;});
  await page.locator('#dealCards .listing').nth(2).locator('.photo-fallback').waitFor({state:'visible'});
@@ -54,6 +77,34 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  }));
  for(const slots of tableSlots.slice(1))for(let i=0;i<slots.length;i++)assert.ok(Math.abs(slots[i]-tableSlots[0][i])<=1,'table thumbnail/address/heart alignment');
  await page.screenshot({path:'dashboard/previews/table.png',fullPage:true});
+ assert.equal(await page.evaluate(()=>window.mapRequests.length),0,'Table must not call map services');
+ await page.locator('[data-view=map]').click();
+ await page.getByText('2 of 3 locations matched · 1 unmapped',{exact:true}).waitFor();
+ await page.locator('#mapImage').waitFor({state:'visible'});
+ assert.equal(await page.locator('#mapList .map-item').count(),3);
+ assert.equal(await page.locator('#mapPins .map-pin').count(),2,'missing geocode must not invent a pin');
+ assert.match(await page.locator('#mapList .map-item').nth(2).textContent(),/Unmapped/);
+ const p1=page.getByRole('button',{name:'Select 123 Maple Street on map',exact:true});
+ await p1.click();assert.equal(await page.locator('#mapList .map-item.selected').getAttribute('data-map-id'),'P1');
+ await page.getByRole('button',{name:'Show 456 Oak Avenue on map',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:'Select 456 Oak Avenue on map',exact:true}).getAttribute('aria-pressed'),'true');
+ const priorZoom=await page.evaluate(()=>window.mapRequests.filter(x=>x.op==='map').at(-1).view.zoom);
+ await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+ await page.waitForFunction(z=>window.mapRequests.filter(x=>x.op==='map').at(-1).view.zoom===z+1,priorZoom);
+ await page.locator('#mapOverlay').waitFor({state:'hidden'});
+ await page.locator('#mapFit').click();await page.locator('#mapOverlay').waitFor({state:'hidden'});
+ await page.screenshot({path:'dashboard/previews/map.png',fullPage:true});
+ await page.locator('#city').selectOption('Taylor');await page.getByText('1 of 1 locations matched',{exact:true}).waitFor();await page.locator('#mapImage').waitFor({state:'visible'});
+ assert.equal(await page.locator('#mapList .map-item').count(),1);
+ await page.locator('#clearFilters').click();await page.getByText('2 of 3 locations matched · 1 unmapped',{exact:true}).waitFor();await page.locator('#mapImage').waitFor({state:'visible'});
+ await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'map mobile must not overflow');await page.screenshot({path:'dashboard/previews/map-mobile.png',fullPage:true});
+ await page.setViewportSize({width:1440,height:900});
+ await page.locator('[data-view=cards]').click();
+ await page.evaluate(()=>window.failMap=true);
+ await page.locator('[data-view=map]').click();await page.locator('#mapRetry').waitFor({state:'visible'});
+ assert.match(await page.locator('#mapStatus').textContent(),/temporarily unavailable/);
+ assert.equal(await page.locator('#mapList .map-item').count(),3);
+ await page.evaluate(()=>window.failMap=false);await page.locator('#mapRetry').click();await page.locator('#mapImage').waitFor({state:'visible'});await page.locator('#mapRetry').waitFor({state:'hidden'});
  await page.locator('[data-view=cards]').click();await page.locator('#rehab').selectOption('5000');await page.getByText('1 of 3 properties').waitFor();await page.locator('#clearFilters').click();await page.getByText('3 of 3 properties').waitFor();
  const heart=(name)=>page.getByRole('button',{name,exact:true});
  await heart('Save 123 Maple Street').click();await heart('Unsave 123 Maple Street').waitFor();
@@ -73,12 +124,18 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  assert.equal(await page.locator('#dealCards').getByLabel('My status for 456 Oak Avenue').inputValue(),'Investigating');
  await heart('Save 456 Oak Avenue').click();await heart('Unsave 456 Oak Avenue').waitFor();
  await page.screenshot({path:'dashboard/previews/favorites.png',fullPage:true});
- await page.getByRole('button',{name:'123 Maple Street',exact:true}).click();await page.locator('#detailBody').getByRole('button',{name:'Save 123 Maple Street',exact:true}).click();await page.locator('#detailBody').getByRole('button',{name:'Unsave 123 Maple Street',exact:true}).waitFor();await page.locator('#detailBody').getByRole('button',{name:'Unsave 123 Maple Street',exact:true}).click();await page.locator('#detailBody').getByRole('button',{name:'Save 123 Maple Street',exact:true}).waitFor();await page.locator('#ownerNote').fill('Ask for operator terms');await page.getByRole('button',{name:'Save note'}).click();await page.getByText('Note saved.',{exact:true}).waitFor();await page.getByRole('button',{name:'Close deal details'}).click();
+ await page.getByRole('button',{name:'123 Maple Street',exact:true}).click();await page.locator('#detailBody').getByRole('button',{name:'Save 123 Maple Street',exact:true}).waitFor();
+ await page.locator('#details').evaluate(async drawer=>{await Promise.allSettled(drawer.getAnimations().map(a=>a.finished));});
+ const drawer=await page.locator('#details').evaluate(n=>({right:n.getBoundingClientRect().right,viewport:document.documentElement.clientWidth,top:n.getBoundingClientRect().top,bottom:n.getBoundingClientRect().bottom,height:document.documentElement.clientHeight}));
+ assert.ok(Math.abs(drawer.right-drawer.viewport)<=1,'details must dock to right edge: '+JSON.stringify(drawer));
+ assert.ok(Math.abs(drawer.top)<=1&&Math.abs(drawer.bottom-drawer.height)<=1,'drawer must fill viewport height');
+ await page.screenshot({path:'dashboard/previews/detail.png',fullPage:true});
+ await page.locator('#detailBody').getByRole('button',{name:'Save 123 Maple Street',exact:true}).click();await page.locator('#detailBody').getByRole('button',{name:'Unsave 123 Maple Street',exact:true}).waitFor();await page.locator('#detailBody').getByRole('button',{name:'Unsave 123 Maple Street',exact:true}).click();await page.locator('#detailBody').getByRole('button',{name:'Save 123 Maple Street',exact:true}).waitFor();await page.locator('#ownerNote').fill('Ask for operator terms');await page.getByRole('button',{name:'Save note'}).click();await page.getByText('Note saved.',{exact:true}).waitFor();await page.getByRole('button',{name:'Close deal details'}).click();
  await page.getByRole('button',{name:'123 Maple Street',exact:true}).click();assert.equal(await page.locator('#ownerNote').inputValue(),'Ask for operator terms');await page.locator('#detailStatus').selectOption('Interested');await page.getByText('Saved: Interested',{exact:true}).waitFor();await page.locator('#detailStatus').selectOption('Investigating');await page.getByText('Saved: Investigating',{exact:true}).waitFor();await page.getByRole('button',{name:'Close deal details'}).click();
  await page.locator('#dealCards').getByLabel('My status for 123 Maple Street').selectOption('Pass');await page.getByText('2 of 2 properties').waitFor();assert.equal(await page.getByRole('button',{name:'123 Maple Street',exact:true}).count(),0);
  await page.locator('[data-tab=archive]').click();await page.getByRole('button',{name:'123 Maple Street',exact:true}).waitFor();
  await page.locator('[data-tab=best]').click();await page.setViewportSize({width:390,height:844});await page.screenshot({path:'dashboard/previews/mobile.png',fullPage:true});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'mobile page must not overflow horizontally outside the table');
- assert.deepEqual(errors,[]);console.log('Browser smoke passed: desktop/mobile, filters, detail, note, Pass and archive; synthetic data only.');
+ assert.deepEqual(errors,[]);console.log('Browser smoke passed: desktop/mobile, fixed geometry, map filters/pins/zoom/retry, drawer, favorites, notes, Pass and archive; synthetic data only.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
