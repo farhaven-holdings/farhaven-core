@@ -91,6 +91,9 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
         next_move="Core rank "+str(x["rank"])+" | "+x["stage"].replace("_"," ")+" | "+x["discovery_reason"]
         best=x["best_scenario"];base=x["asking_price_scenario"]
         risk=x.get("execution_risk",{})
+        adjusted=x.get("execution_adjusted",{})
+        if adjusted:
+            next_move+=f' | First-year adjusted CoC {adjusted["first_year_coc"]:.1%}; {adjusted["setup_months"]:g} mo setup; extra rehab ${adjusted["additional_rehab_contingency"]:,.0f}; incremental carry ${adjusted["incremental_carry"]:,.0f} (planning sensitivity)'
         if risk.get("promotion_blockers"):
             next_move+=" | "+", ".join(risk["promotion_blockers"])
         if risk:

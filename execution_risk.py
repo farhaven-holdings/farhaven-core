@@ -108,12 +108,39 @@ def rehab_tier(risk, scenario, config):
         return 2
     return 0 if rehab<=p["minimal_rehab_max"] else 1 if rehab<=p["cosmetic_rehab_max"] else 2
 
+def execution_adjusted(s,risk,config):
+    """First-year cash distributions / all estimated startup cash at risk.
+
+    Stabilized CoC is unchanged. Startup carry is in the denominator once,
+    not deducted a second time from distributions. High rehab is a sensitivity,
+    not a bid or statistically estimated probability. No resident income before setup.
+    """
+    policy=config["execution_adjustment"]
+    condition=risk.get("condition","unknown")
+    if condition not in policy["setup_floor_months"]:condition="unknown"
+    rehab=s["rehab"]
+    high=max(rehab,risk.get("rehab_high",rehab))
+    extra=max(rehab*policy["minimum_overrun_fraction"][condition],
+              (high-rehab)*policy["high_rehab_gap_fraction"])
+    delay=min(12,max(policy["setup_floor_months"][condition],rehab/policy["rehab_dollars_per_month"]))
+    carry=(s["monthly_other_expenses"]+s["monthly_debt"])*delay
+    allocated=min(carry,s["holding_costs"])
+    extra_carry=max(0,carry-allocated)
+    adjusted_cash=s["cash_invested"]+extra+extra_carry
+    first_year=s["net_monthly_cash_flow"]*(12-delay)
+    return {"setup_months":round(delay,3),"additional_rehab_contingency":round(extra,2),
+            "pre_rent_carry":round(carry,2),"holding_already_budgeted":round(allocated,2),
+            "incremental_carry":round(extra_carry,2),"adjusted_cash_at_risk":round(adjusted_cash,2),
+            "first_year_distributions":round(first_year,2),"first_year_coc":round(first_year/adjusted_cash,6),
+            "basis":policy["basis"]}
+
 def preference_key(s,risk,config):
-    """Financial hurdle first; then prefer smaller rehab and less execution friction."""
-    return (bool(s.get("financial_thresholds_met")), -rehab_tier(risk,s,config),
-            s.get("discount_required",0)==0, bool(stress(s,config,risk).get("downside_passes")),
-            min(s["net_monthly_cash_flow"]/config["min_monthly_cash_flow"],s["cash_on_cash"]/config["min_cash_on_cash"]),
-            s["net_monthly_cash_flow"],s["cash_on_cash"],-s["cash_invested"],-s["rehab"])
+    """Financial hurdles and hard risk blocks, then execution-adjusted economics."""
+    a=execution_adjusted(s,risk,config)
+    return (bool(s.get("financial_thresholds_met")),not bool(risk.get("promotion_blockers")),
+            a["first_year_coc"],s["net_monthly_cash_flow"],
+            s.get("discount_required",0)==0,-s.get("discount_required",0),
+            s["cash_on_cash"],-a["adjusted_cash_at_risk"],-s["rehab"])
 
 def risk_sort(row, config, scenario):
     """Prefer defensible condition and downside survival; no invented probabilities."""

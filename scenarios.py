@@ -1,6 +1,6 @@
 """Generate transparent cash and supplied lender scenarios; no guessed expenses."""
 from filter_deals import number
-from execution_risk import assess, stress, promotion_blockers, preference_key, rehab_tier
+from execution_risk import assess, stress, promotion_blockers, preference_key, rehab_tier, execution_adjusted
 
 def generate(property_data, config):
     costs = property_data.get("cost_estimates")
@@ -57,7 +57,7 @@ def shortlist(rows, config):
         preferred_cases = [s for s in passing if s["cash_on_cash"] >= config["preferred_cash_on_cash"]]
         preferred = min(preferred_cases, key=lambda s: s["discount_required"]) if preferred_cases else None
         risk=row.get("execution_risk") or assess(row["property"],config)
-        picks.append({"execution_risk":risk,"rehab_tier":rehab_tier(risk,best,config),"sensitivity":stress(best,config,risk),"address":row["property"]["address"],
+        picks.append({"execution_adjusted":execution_adjusted(best,risk,config),"execution_risk":risk,"rehab_tier":rehab_tier(risk,best,config),"sensitivity":stress(best,config,risk),"address":row["property"]["address"],
                       "city":row["property"]["city"], "zip":row["property"]["zip"],
                       "source_url":row["property"]["source_url"],
                       "listing_url":row["property"].get("listing_url"),

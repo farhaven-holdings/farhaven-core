@@ -9,6 +9,7 @@ from candidate_sync import plan_candidate_writes, plan_candidate_finance
 from audit_trail import fingerprint
 from publication import instant
 from scan_market import write_atomic
+from end_to_end import validation_input
 
 SHEET_IDS={"Deals":101,"BEST OPPORTUNITIES":106,"Financing Options":104}
 
@@ -39,6 +40,7 @@ def prepare(payload,config,catalog):
                 report["requests"]=batch_requests(plan,SHEET_IDS,snapshot)
         else:
             report["write_plan"]={"ready":False,"reason":"apply_candidate_plan_and_refresh_snapshot_first" if candidate_plan.get("ready") else candidate_plan["reason"],"updates":[]}
+    report["validator_input"]=validation_input(result,payload["scanned_at"],snapshot if snapshot and all(k in snapshot for k in ("deals_identity","deals_status","best","read_at")) else None)
     report["note"]="Shadow package only. Candidate ingestion is independent of Best; apply candidate_requests and verify candidate readback before refreshing snapshot and preparing Best. Re-read native workbook, independently validate listing evidence and all publication rules, verify plan precondition and actual rendered readback before any production write or alert."
     return report
 

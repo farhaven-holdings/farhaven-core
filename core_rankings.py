@@ -1,7 +1,7 @@
 """Complete deterministic screening ledger; shortlist is a view, never the dataset."""
 from filter_deals import property_key
 from publication import arithmetic_ok
-from execution_risk import assess, stress, preference_key, rehab_tier
+from execution_risk import assess, stress, preference_key, rehab_tier, execution_adjusted
 
 def candidate_ledger(rows,config):
     ledger=[]
@@ -31,6 +31,8 @@ def candidate_ledger(rows,config):
         if row["status"]=="candidate" and risk["promotion_blockers"]:
             stage="execution_risk_review"
         ledger.append({"execution_risk":risk,"rehab_tier":rehab_tier(risk,best,config) if best else None,"disposition":risk["disposition"],"sensitivity":stress(best,config,risk) if best else {},
+                       "execution_adjusted":execution_adjusted(best,risk,config) if best else {},
+                       "status_evidence":p.get("status_evidence",[]),
                        "key":property_key(p),"address":p.get("address"),"city":p.get("city"),"zip":p.get("zip"),
                        "listing_url":p.get("listing_url"),"asking_price":p.get("asking_price"),
                        "bedrooms":p.get("bedrooms"),"bathrooms":p.get("bathrooms"),"square_feet":p.get("square_feet"),

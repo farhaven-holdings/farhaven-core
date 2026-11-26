@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v16",
+  "version": "2026-11-26.v17",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -322,5 +322,22 @@
     "retired_spreadsheet_id": "1OTdmnO-JEY3KsLXBw1_OFsAbKOkkAY50nZJq4j4UqQw",
     "mode": "shadow_read_only",
     "live_writer_enabled": false
+  },
+  "execution_adjustment": {
+    "setup_floor_months": {
+      "light": 1,
+      "unknown": 2,
+      "moderate": 2,
+      "major": 4
+    },
+    "rehab_dollars_per_month": 10000,
+    "high_rehab_gap_fraction": 0.5,
+    "minimum_overrun_fraction": {
+      "light": 0.1,
+      "unknown": 0.2,
+      "moderate": 0.15,
+      "major": 0.25
+    },
+    "basis": "Provisional sensitivity, not measured probability or contractor schedule. Max(condition floor, rehab / dollars per month), capped at 12 months. Reserve 50% of high-to-base rehab gap or minimum percentage, whichever is greater. Pre-rent carry uses debt plus fixed owner costs; credit only separately itemized holding budget already counted in cash. Rank stabilized qualifiers by first-year cash distributions / adjusted cash at risk; full gut remains hard PASS."
   }
 }

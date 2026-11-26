@@ -46,13 +46,15 @@ def sheet_preview(result,config,snapshot,scanned_at):
     rows=[]
     for item in report["publish_best"]:
         s=item["scenario"];pid=keys.get(item["key"],"CORE-"+hashlib.sha256(item["key"].encode()).hexdigest()[:16].upper())
+        adj=item["execution_adjusted"]
+        next_action=item["next_action"]+f'; first-year adjusted CoC {adj["first_year_coc"]:.1%}; setup {adj["setup_months"]:g} mo (sensitivity)'
         label=item["address"].replace('"','""')
         url=item["listing_url"].replace('"','""')
         rows.append([f'=HYPERLINK("{url}","{label}")',item["owner_status"],
                      "PRELIMINARY — "+s["qualification"],s.get("operator_model","independent living"),
                      s.get("paying_beds"),item["asking_price"],s["price"],s["rehab"],s["funding"],
                      s["cash_invested"],s["net_monthly_cash_flow"],s["cash_on_cash"],s["rent_basis"],
-                     item["next_action"],item["confidence"],pid])
+                     next_action,item["confidence"],pid])
     report["best_preview"]=[list(BEST_HEADER),*rows]
     report["write_performed"]=False
     report["archive_preview"]=[{**item,"existing_id":keys.get(item["key"])} for item in report["archive"] if item["key"] in keys]

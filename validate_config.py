@@ -60,6 +60,13 @@ def validate_config(c):
         require(pref.get("full_gut_policy")=="hard_pass","Full gut owner policy must be hard pass")
         require(all(number(pref.get(k)) for k in ("minimal_rehab_max","cosmetic_rehab_max","moderate_rehab_max")) and 0<=pref["minimal_rehab_max"]<pref["cosmetic_rehab_max"]<pref["moderate_rehab_max"],"Invalid execution preference tiers")
         require(pref.get("unknown_condition_tier")==3,"Unknown condition cannot be preferred as turnkey")
+        adj=c.get("execution_adjustment",{})
+        require(set(adj.get("setup_floor_months",{}))=={"light","unknown","moderate","major"} and all(number(v) and 0<=v<=12 for v in adj["setup_floor_months"].values()),"Invalid setup duration sensitivity")
+        require(adj["setup_floor_months"]["unknown"]>=adj["setup_floor_months"]["light"],"Unknown condition must not imply faster setup")
+        require(number(adj.get("rehab_dollars_per_month")) and adj["rehab_dollars_per_month"]>0,"Invalid rehab duration rate")
+        require(number(adj.get("high_rehab_gap_fraction")) and 0<=adj["high_rehab_gap_fraction"]<=1,"Invalid rehab sensitivity fraction")
+        require(set(adj.get("minimum_overrun_fraction",{}))=={"light","unknown","moderate","major"} and all(number(v) and 0<=v<=1 for v in adj["minimum_overrun_fraction"].values()),"Invalid minimum overrun fractions")
+        require(bool(adj.get("basis")),"Execution adjustment must disclose assumptions")
         p=c["preliminary_screen"]
         profiles=p.get("condition_sensitivity_multipliers",{})
         require(set(profiles)=={"unknown","light","moderate","major"},"Missing condition sensitivities")

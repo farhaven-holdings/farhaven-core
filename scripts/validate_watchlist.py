@@ -27,6 +27,7 @@ SUPPORTED_MORTGAGE_MONTHS = {180, 240, 300, 360}
 MAX_STATUS_AGE_HOURS = 30
 MAX_MATH_DRIFT_ABS = 15.0
 MAX_COC_DRIFT_POINTS = 0.01
+CONFIG_PATH = Path(__file__).resolve().parents[1] / "config.json"
 
 
 def num(v, name, *, min_value=None, max_value=None, optional=False):
@@ -93,8 +94,8 @@ def source_records(p, scanned_at):
             if scanned_at - checked > dt.timedelta(hours=MAX_STATUS_AGE_HOURS):
                 raise ValueError("status check too old")
             event = instant(s["event_at"], "status event")
-            if event > scanned_at + dt.timedelta(minutes=10):
-                raise ValueError("status event occurs after scan")
+            if event > checked:
+                raise ValueError("status event occurs after actual check")
             if not url_ok(s.get("url")) and typ != "seller_direct":
                 raise ValueError("status source URL must be HTTPS")
             price = num(s.get("price"), "source price", min_value=100, optional=True)
@@ -113,6 +114,8 @@ def newest_status(evidence):
     recent = [s for s in evidence if (newest - s["event"]) <= dt.timedelta(hours=24)]
     if len({s["status"] for s in recent}) > 1:
         return None, ["conflicting latest listing statuses"]
+    if len({s["price"] for s in recent if s["event"]==newest and s["price"] is not None})>1:
+        return None, ["conflicting latest listing prices"]
     chosen = max(recent, key=lambda s: (s["event"], s["checked"]))
     return chosen, []
 
@@ -127,7 +130,25 @@ def mortgage_payment(balance, rate, months):
     return balance * monthly * power / (power - 1)
 
 
-def analyze(p, scanned_at):
+def execution_adjustment(net,cash,rehab,closing,holding,debt,fixed_costs,risk,policy):
+    # Independently recompute; never accept a claimed execution-adjusted score.
+    condition=risk.get("condition","unknown")
+    if condition not in policy["setup_floor_months"]:condition="unknown"
+    high=num(risk.get("rehab_high",rehab),"high rehab sensitivity",min_value=0)
+    high=max(rehab,high)
+    extra=max(rehab*policy["minimum_overrun_fraction"][condition],(high-rehab)*policy["high_rehab_gap_fraction"])
+    delay=min(12,max(policy["setup_floor_months"][condition],rehab/policy["rehab_dollars_per_month"]))
+    carry=(debt+fixed_costs)*delay
+    allocated=min(carry,holding)
+    adjusted_cash=cash+extra+carry-allocated
+    first_year=net*(12-delay)
+    return {"setup_months":round(delay,3),"additional_rehab_contingency":round(extra,2),
+            "pre_rent_carry":round(carry,2),"holding_already_budgeted":round(allocated,2),
+            "incremental_carry":round(carry-allocated,2),"adjusted_cash_at_risk":round(adjusted_cash,2),
+            "first_year_distributions":round(first_year,2),"first_year_coc":round(first_year/adjusted_cash,6),
+            "basis":policy["basis"]}
+
+def analyze(p, scanned_at, policy=None):
     pid = str(p.get("id") or "").strip()
     errors, flags = [], []
     if not pid or not str(p.get("address") or "").strip():
@@ -177,6 +198,7 @@ def analyze(p, scanned_at):
         price = num(f.get("purchase_price"),"purchase_price",min_value=100)
         rehab = num(f.get("rehab"),"rehab",min_value=0)
         closing = num(f.get("closing_holding"),"closing_holding",min_value=0)
+        holding = num(f.get("holding_costs",0),"itemized holding costs",min_value=0,max_value=closing)
         rent = num(f.get("monthly_owner_rent"),"monthly_owner_rent",min_value=1)
         taxes = num(f.get("annual_taxes"),"annual_taxes",min_value=0)
         insurance = num(f.get("annual_insurance"),"annual_insurance",min_value=0)
@@ -229,12 +251,14 @@ def analyze(p, scanned_at):
             raise ValueError(f"mortgage payment mismatch: claimed {f['claimed_monthly_debt']}, expected {debt:.0f}")
         if net<900 or coc<.30:
             errors.append("below preliminary shortlist return floor")
+        policy=policy or json.loads(CONFIG_PATH.read_text())["execution_adjustment"]
+        adj=execution_adjustment(net,cash,rehab,closing,holding,debt,taxes/12+insurance/12+other,risk if isinstance(risk,dict) else {},policy)
         result = {"id":pid,"address":p["address"],"decision":"BLOCK" if errors else "SHORTLIST", "errors":errors,"flags":flags,
                   "owner_status": str(p.get("owner_status") or "New"), "listing_url": p.get("listing_url"),
                   "listing_status": latest["status"], "status_checked_at": latest["checked"].isoformat(),
                   "source_check":latest["checked"].isoformat(),"status_source":latest["url"],"ask_price":ask,
                   "cash_needed":round(cash,2),"net_monthly":round(net,2),"coc":round(coc,4),
-                  "rehab_budget":rehab,"condition":risk.get("condition") if isinstance(risk,dict) else None,"discount_required":max(0,(ask or price)-price),
+                  "execution_adjusted":adj,"rehab_budget":rehab,"condition":risk.get("condition") if isinstance(risk,dict) else None,"discount_required":max(0,(ask or price)-price),
                   "strategy":f.get("strategy") or "unspecified",
                   "checks":{"active":True,"ask_matches_newest_live_price":True,
                             "financing_above_lender_minimum":True,"offer_executable":bool(scenario_executable),
@@ -260,6 +284,7 @@ def validate(doc):
     if not isinstance(doc,dict) or not isinstance(doc.get("properties"), list):
         raise ValueError("input must be object with properties array")
     scanned = instant(doc.get("scanned_at"),"scanned_at")
+    policy=json.loads(CONFIG_PATH.read_text())["execution_adjustment"]
     ids, results, duplicate = set(), [], []
     for p in doc["properties"]:
         if not isinstance(p,dict):
@@ -268,7 +293,7 @@ def validate(doc):
         if pid in ids:
             duplicate.append(str(pid))
         ids.add(pid)
-        results.append(analyze(p,scanned))
+        results.append(analyze(p,scanned,policy))
     blockers=[{"id":r["id"],"errors":r.get("errors",[])} for r in results if r["decision"]=="BLOCK"]
     fatal=[]
     if duplicate:
@@ -277,16 +302,10 @@ def validate(doc):
     # Duplicate IDs are ambiguous globally: suppress all publishing rather than select arbitrarily.
     approved=not fatal
     publish=[r for r in results if r["decision"]=="SHORTLIST"] if approved else []
-    def rehab_order(x):
-        rehab=x["rehab_budget"]
-        if x.get("condition")=="major" or rehab>20000:return 4
-        if x.get("condition")=="unknown":return 3
-        if x.get("condition")=="moderate" or rehab>10000:return 2
-        return 0 if rehab<=5000 else 1
-    publish.sort(key=lambda x:(x.get("net_monthly",0)>=1000 and x.get("coc",0)>=.30,
-                                -rehab_order(x),x["discount_required"]==0,
-                                min(x["net_monthly"]/1000,x["coc"]/.30),
-                                x["net_monthly"],x["coc"],-x["cash_needed"],-x["rehab_budget"]),reverse=True)
+    publish.sort(key=lambda x:(x["checks"]["passes_return_targets"],
+                                x["execution_adjusted"]["first_year_coc"],x["net_monthly"],
+                                x["discount_required"]==0,-x["discount_required"],
+                                x["coc"],-x["execution_adjusted"]["adjusted_cash_at_risk"],-x["rehab_budget"]),reverse=True)
     eligible=[r for r in publish if r.get("email_eligible")]
     return {"approved":approved,"scan_complete":not blockers and not fatal,
             "publish_best":publish[:5],"publish_email":eligible[:5],
