@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v10",
+  "version": "2026-11-26.v11",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -118,7 +118,7 @@
     "48235"
   ],
   "expense_model": {
-    "version": "2026-11-26.v1",
+    "version": "2026-11-26.v2",
     "millage_year": 2025,
     "millage_source": "https://www.michigan.gov/taxes/property/estimator/related/millage-rates",
     "assessment_fraction": 0.5,
@@ -173,42 +173,59 @@
         "city": "Detroit",
         "annual": 1343,
         "status": "servicer_paid",
-        "source": "Rocket statement 737930479-1392.pdf, insurance paid $1343"
+        "source": "Rocket statement 737930479-1392.pdf, insurance paid $1343",
+        "above_grade_sqft": 1035,
+        "size_source": "https://www.redfin.com/MI/Detroit/15296-Fairmount-Dr-48205/home/61067213"
       },
       {
         "id": "20200-monte-vista",
         "city": "Detroit",
         "annual": 1419,
         "status": "historical_eoi_cancelled",
-        "source": "https://mail.google.com/mail/u/0/#all/1a0c9e77074637ca"
+        "source": "https://mail.google.com/mail/u/0/#all/1a0c9e77074637ca",
+        "above_grade_sqft": 860,
+        "dwelling_coverage": 210000,
+        "size_source": "https://www.reinhartrealtors.com/home-for-sale/print/20200-Monte-Vista-Street-Detroit-MI-48221/20261019525-MIRC"
       },
       {
         "id": "ilene",
         "city": "Detroit",
         "annual": 1632.6,
         "status": "historical_eoi",
-        "source": "https://mail.google.com/mail/u/0/#all/1a0c9da093c8364c"
+        "source": "https://mail.google.com/mail/u/0/#all/1a0c9da093c8364c",
+        "above_grade_sqft": 935,
+        "dwelling_coverage": 261000,
+        "size_source": "https://www.zillow.com/homedetails/20135-Ilene-St-Detroit-MI-48221/88183774_zpid/"
       },
       {
         "id": "greenlawn",
         "city": "Detroit",
         "annual": 1681.8,
         "status": "prospective_eoi",
-        "source": "https://mail.google.com/mail/u/0/#all/1a2142c0a0a36d12"
+        "source": "https://mail.google.com/mail/u/0/#all/1a2142c0a0a36d12",
+        "above_grade_sqft": 1211,
+        "dwelling_coverage": 196000,
+        "size_source": "https://www.redfin.com/MI/Detroit/20007-Greenlawn-St-48221/home/98376274"
       },
       {
         "id": "mendota",
         "city": "Detroit",
         "annual": 2298,
         "status": "quote_before_paid_in_full_discount",
-        "source": "https://mail.google.com/mail/u/0/#all/1a20a265f3791621"
+        "source": "https://mail.google.com/mail/u/0/#all/1a20a265f3791621",
+        "above_grade_sqft": 1306,
+        "dwelling_coverage": 410000,
+        "size_source": "Safeco quote 2026-11-23, dwelling reconstruction estimate; living area 1306; unfinished basement"
       },
       {
         "id": "wyandotte-14th",
         "city": "Wyandotte",
         "annual": 1046,
         "status": "prospective_eoi",
-        "source": "https://mail.google.com/mail/u/0/#all/1a1ebaad8cd00ec1"
+        "source": "https://mail.google.com/mail/u/0/#all/1a1ebaad8cd00ec1",
+        "above_grade_sqft": 1300,
+        "dwelling_coverage": 395064,
+        "size_source": "https://www.reinhartrealtors.com/home-for-sale/print/3539-14th-Street-Wyandotte-MI-48192/20261060416-MIRC"
       }
     ],
     "tax_observations": [
@@ -244,6 +261,14 @@
       "status": "illustrative, not applied to operator share; verify contract and property condition",
       "source": "https://www.biggerpockets.com/blog/real-estate-1311"
     },
-    "notes": "Use prospective non-PRE tax estimate or SEV first; price proxy uses ask or sourced market value, not negotiated price. City fallback uses maximum district rate, includes ad valorem special assessment mills; 1% admin allowance; flat assessments extra. Insurance median rounded up; thin-city sample falls back to Detroit, not percentage of purchase. Historical quotes are not current or use-specific coverage. Existing 10% reserve kept; owner-paid utilities/management/collection risks must be added separately when applicable."
+    "notes": "Use prospective non-PRE tax estimate or SEV first; price proxy uses ask or sourced market value, not negotiated price. City fallback uses maximum district rate, includes ad valorem special assessment mills; 1% admin allowance; flat assessments extra. Insurance uses paired coverage or size-normalized historical samples, rounded up with floor; thin-city samples fall back to Detroit, not percentage of purchase. Historical quotes are not current or use-specific coverage. Existing 10% reserve kept; owner-paid utilities/management/collection risks must be added separately when applicable.",
+    "insurance_size_model": {
+      "fallback_sqft_per_bedroom": 350,
+      "fallback_min_sqft": 900,
+      "minimum_annual_premium": 1350,
+      "minimum_paired_samples": 3,
+      "method_source": "https://www.michigan.gov/en/difs/News-and-Outreach/faq/insurance/info-purchasing-home-insurance",
+      "notes": "Screening heuristic only, not an actuarial rating model. Use median premium per dwelling coverage dollar if sourced comparable coverage, otherwise median premium per above-grade sqft, then provider living area as unverified proxy (may include basement), then 350 sqft per listed bedroom as provisional fallback. Floor $1350 from rounded Detroit sample minimum; no artificial upper cap. Flag extrapolation outside calibration range and all intended-use, coverage and territory uncertainties."
+    }
   }
 }
