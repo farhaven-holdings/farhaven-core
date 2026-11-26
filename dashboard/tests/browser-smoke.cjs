@@ -1,6 +1,10 @@
 const {chromium}=require('playwright');const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
 (async()=>{
- const ctx=vm.createContext({});vm.runInContext(fs.readFileSync(path.join(__dirname,'../Code.gs'),'utf8'),ctx);const html=vm.runInContext('APP_HTML',ctx);
+ const ctx=vm.createContext({});vm.runInContext(fs.readFileSync(path.join(__dirname,'../Code.gs'),'utf8'),ctx);const productionHtml=vm.runInContext('APP_HTML',ctx);
+ // Test-only instrumentation inside the existing client closure. Production
+ // retains its private helper; no globals or additional RPC are deployed.
+ const html=productionHtml.replace('function renderPlan(deals){','window.__testSummarizeSavedPlan=summarizeSavedPlan;\nfunction renderPlan(deals){');
+ assert.notEqual(html,productionHtml,'test-only helper instrumentation must match');
  const browser=await chromium.launch({headless:true});try{
  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -47,13 +51,13 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  const cases=await page.evaluate(()=>{
   const d=(cf,cash,extra={})=>({cf,cash,saved:true,archived:false,...extra});
   return [
-   summarizeSavedPlan([]),
-   summarizeSavedPlan([d(1000,20000),d(2000,80000),d(8000,10000,{archived:true}),d(9000,5000,{saved:false})]),
-   summarizeSavedPlan([d(1000,20000),d(null,15000)]),
-   summarizeSavedPlan([d(1000,20000),d(-200,null)]),
-   summarizeSavedPlan([d(-500,25000)]),
-   summarizeSavedPlan([d(1000,0)]),
-   summarizeSavedPlan([d(1000,-2000)])
+   window.__testSummarizeSavedPlan([]),
+   window.__testSummarizeSavedPlan([d(1000,20000),d(2000,80000),d(8000,10000,{archived:true}),d(9000,5000,{saved:false})]),
+   window.__testSummarizeSavedPlan([d(1000,20000),d(null,15000)]),
+   window.__testSummarizeSavedPlan([d(1000,20000),d(-200,null)]),
+   window.__testSummarizeSavedPlan([d(-500,25000)]),
+   window.__testSummarizeSavedPlan([d(1000,0)]),
+   window.__testSummarizeSavedPlan([d(1000,-2000)])
   ];
  });
  assert.deepEqual(cases,[
