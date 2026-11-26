@@ -12,11 +12,13 @@ from media_review import review_media
 from estimate_rehab import estimate_rehab
 from preliminary_screen import screening_inputs
 from optimize_deal import optimize, improvement_queue, capacity_review
+from enrich_listings import merge_evidence
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
         rehab_catalog = json.loads(Path(__file__).with_name('rehab_rates.json').read_text())
-    rows = filter_listings(payload["properties"], config, as_of)
+    enrichment = merge_evidence(payload["properties"],payload.get("evidence",[]))
+    rows = filter_listings(enrichment["properties"], config, as_of)
     preview_rows = []
     for row in rows:
         p = row["property"]
@@ -51,6 +53,7 @@ def run(payload, config, as_of, rehab_catalog=None):
         row["capacity_research"] = capacity_review(p, inputs, row, config)
     return {"as_of":as_of.isoformat(), "config_version":config["version"],
             "fetched_count":len(payload["properties"]),
+            "enrichment_errors":enrichment["errors"],
             "discovery_counts":dict(Counter(r["status"] for r in rows)),
             "discovery_reasons":dict(Counter(r["reason"] for r in rows)),
             "screening_shortlist":shortlist(preview_rows,config),
