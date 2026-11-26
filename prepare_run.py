@@ -5,7 +5,7 @@ from pathlib import Path
 from datetime import date
 from run import run
 from watchlist_sync import plan_writes,batch_requests
-from candidate_sync import plan_candidate_writes
+from candidate_sync import plan_candidate_writes, plan_candidate_finance
 from audit_trail import fingerprint
 from publication import instant
 from scan_market import write_atomic
@@ -29,6 +29,8 @@ def prepare(payload,config,catalog):
         candidate_plan=plan_candidate_writes(result,config,snapshot,payload["scanned_at"])
         report["candidate_write_plan"]=candidate_plan
         if candidate_plan.get("ready"):
+            # Stage financing and candidate data atomically; no stale recommended formula.
+            plan_candidate_finance(candidate_plan,result,snapshot)
             report["candidate_requests"]=batch_requests(candidate_plan,SHEET_IDS,snapshot)
         if candidate_plan.get("ready") and not candidate_plan["updates"]:
             plan=plan_writes(result,config,snapshot,payload["scanned_at"])

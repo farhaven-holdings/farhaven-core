@@ -17,3 +17,7 @@ fresh retrieval or exact MLS quotations. Generic rules are address-independent.
 - Existing canonical rows and confirmed terms are protected; reconciliation of already written
   rows still requires an atomic candidate/finance refresh plan and readback.
 - Production write paths and alert delivery are unchanged and remain gated.
+
+## Follow-up
+
+The historical 58-row fixture is derived from the existing TEST ONLY workbook, not a new live scrape. The replay runs in CI and must never publish. Selected risks are from listing remarks (including Oak/Ziegler auctions and Owen cash-only); unreviewed descriptions stay unknown. The refresh planner protects Best-linked IDs and manually/verified underwritten rows; updates eligible same-price dated condition evidence or fresh verified price, and replaces the existing provisional financing case atomically. The independent validator blocks missing or unresolved condition/risk data. Production requires separately verified fresh listing evidence and acceptance runs.

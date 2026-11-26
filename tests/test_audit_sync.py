@@ -20,7 +20,7 @@ def full_snapshot():
     for c in DEALS_FORMULA_COLUMNS: old[c-1]='=IF(TRUE,0,"")'
     best=[""]*16
     for c in BEST_FORMULA_COLUMNS: best[c-1]='=IF(TRUE,0,"")'
-    sn.update(deals_grid=[header,old],financing_values=[list(FINANCE_HEADER)],
+    sn.update(deals_grid=[header,old],financing_values=[list(FINANCE_HEADER)]+[[""]*23 for _ in range(10)],
               best_formulas=[list(BEST_HEADER),best],complete_ranges=True,
               listing_status=[list(LEAD_HEADER),["Active","REVIEW"]])
     return sn

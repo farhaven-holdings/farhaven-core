@@ -16,7 +16,7 @@ from urllib.parse import quote, urlencode
 from discovery_queries import queries, request, accept_response
 from filter_deals import property_key
 from run import run
-from candidate_sync import plan_candidate_writes, verify_candidate_readback
+from candidate_sync import plan_candidate_writes, verify_candidate_readback, plan_candidate_finance, verify_finance_readback
 from watchlist_plan import owner_snapshot
 from watchlist_sync import batch_requests, cell, at, populated, FINANCE_HEADER
 
@@ -75,23 +75,7 @@ def build(config,props,coverage,source,snapshot,scanned_at):
     result=run({'properties':props,'source_coverage':source,'run_auxiliary':False},config,as_of)
     plan=plan_candidate_writes(result,config,snapshot,scanned_at)
     if not plan['ready']:raise ValueError(plan['reason'])
-    finance=snapshot['finance_grid']
-    if tuple(finance[0])!=FINANCE_HEADER:raise ValueError('Financing header changed')
-    available=[i for i,r in enumerate(finance[1:],2) if i<=200 and not any(populated(v) for c,v in enumerate(r,1) if c not in {14,15,16,17,18})]
-    ledger={x['key']:x for x in result['candidate_ledger']};by_id={x['id']:x for x in plan['expected_candidates']}
-    fresh={u['row']:u['value'] for u in plan['updates'] if u['column']==1 and u['sheet']=='Deals'}
-    addresses={u['row']:u['value'] for u in plan['updates'] if u['column']==2 and u['sheet']=='Deals'}
-    expected_fin=[]
-    for row,pid in fresh.items():
-        x=next(x for x in ledger.values() if x['address']==addresses[row] and 'CORE-'+hashlib.sha256(x['key'].encode()).hexdigest()[:16].upper()==pid)
-        s=x['best_scenario']
-        if not by_id[pid]['modeled'] or not s:continue
-        if not available:raise ValueError('Insufficient Financing Options capacity')
-        i=available.pop(0)
-        f=[pid,x['address'],'Core '+result['as_of']+' conditional',s['price'],s['rehab'],s['closing_costs']+s['holding_costs']+s['other_upfront'],s['owner_rent'],s['monthly_taxes']*12,s['monthly_insurance']*12,s['monthly_other_costs'],s['reserve_rate'],s['loan_amount']/s['price'],s['annual_interest_rate'],f'=D{i}*L{i}',f'=D{i}+E{i}+F{i}-N{i}',f'=IF(N{i}=0,0,IF(M{i}=0,N{i}/360,-PMT(M{i}/12,360,N{i})))',f'=G{i}-H{i}/12-I{i}/12-J{i}-G{i}*K{i}-P{i}',f'=IF(O{i}>0,Q{i}*12/O{i},"")','Illustrative - confirm lender' if s['loan_amount'] else 'Cash - verify funds','PRELIMINARY','RECOMMENDED','Conditional screening scenario; verify price, rehab, rent and funding',x['listing_url'] or 'Source URL unavailable']
-        plan['updates'].extend(cell('Financing Options',i,c,v,formula=c in {14,15,16,17,18}) for c,v in enumerate(f,1))
-        expected_fin.append({'row':i,'id':pid,'cash':s['cash_invested'],'cf':s['net_monthly_cash_flow'],'coc':s['cash_on_cash'],'price':s['price']})
-    plan['expected_finance']=expected_fin
+    plan_candidate_finance(plan,result,snapshot)
     plan['coverage']=coverage;plan['stage_counts']=dict(Counter(x['stage'] for x in result['candidate_ledger']))
     return result,plan
 
@@ -101,8 +85,8 @@ def validation_input(result, scanned_at):
         if not x['key']:continue
         s=x['best_scenario'];f={}
         if s:
-            f={'purchase_price':s['price'],'rehab':s['rehab'],'closing_holding':s['closing_costs']+s['holding_costs']+s['other_upfront'],'monthly_owner_rent':s['owner_rent'],'annual_taxes':s['monthly_taxes']*12,'annual_insurance':s['monthly_insurance']*12,'monthly_other_owner_costs':s['monthly_other_costs'],'reserves_fraction':s['reserve_rate'],'loan_amount':s['loan_amount'],'annual_loan_interest_fraction':s['annual_interest_rate'],'loan_term_months':s['loan_term_years']*12,'lender_name':'Illustrative DSCR','lender_minimum_loan':75000,'lender_terms_verified':False,'seller_terms_accepted':False,'rent_evidence':'illustrative_40pct_share','photo_review':'not_reviewed','strategy':s['funding'],'claimed_cash_needed':s['cash_invested'],'claimed_net_monthly':s['net_monthly_cash_flow'],'claimed_coc':s['cash_on_cash']}
-        records.append({'id':'CORE-'+hashlib.sha256(x['key'].encode()).hexdigest()[:16].upper(),'address':x['address'],'owner_status':x['owner_status'],'listing_url':x['listing_url'],'ask_price':x['asking_price'],'status_evidence':[],'financials':f})
+            f={'purchase_price':s['price'],'rehab':s['rehab'],'closing_holding':s['closing_costs']+s['holding_costs']+s['other_upfront'],'monthly_owner_rent':s['owner_rent'],'annual_taxes':s['monthly_taxes']*12,'annual_insurance':s['monthly_insurance']*12,'monthly_other_owner_costs':s['monthly_other_costs'],'reserves_fraction':s['reserve_rate'],'loan_amount':s['loan_amount'],'annual_loan_interest_fraction':s['annual_interest_rate'],'loan_term_months':s['loan_term_years']*12 if s['loan_amount'] else 360,'lender_name':'Illustrative DSCR','lender_minimum_loan':75000,'lender_terms_verified':False,'seller_terms_accepted':False,'rent_evidence':'illustrative_40pct_share','photo_review':'not_reviewed','strategy':s['funding'],'claimed_cash_needed':s['cash_invested'],'claimed_net_monthly':s['net_monthly_cash_flow'],'claimed_coc':s['cash_on_cash']}
+        records.append({'id':'CORE-'+hashlib.sha256(x['key'].encode()).hexdigest()[:16].upper(),'address':x['address'],'owner_status':x['owner_status'],'listing_url':x['listing_url'],'ask_price':x['asking_price'],'status_evidence':[],'execution_risk':x['execution_risk'],'financials':f})
     return {'scanned_at':scanned_at,'properties':records}
 
 def run_validator(result,scanned_at,out,validator):
@@ -114,13 +98,7 @@ def run_validator(result,scanned_at,out,validator):
 
 def verify(plan,deals,finance):
     verify_candidate_readback(plan,deals)
-    for e in plan['expected_finance']:
-        r=finance[e['row']-1]
-        if at(r,1)!=e['id'] or at(r,21)!='RECOMMENDED':raise ValueError('Financing row identity mismatch')
-        for col,k,t in ((4,'price',.01),(15,'cash',.05),(17,'cf',.05),(18,'coc',.00002)):
-            v=at(r,col)
-            if type(v) not in (int,float) or abs(v-e[k])>t:raise ValueError('Financing math mismatch: '+k)
-    return True
+    return verify_finance_readback(plan,finance)
 
 class GoogleSheets:
     """Direct authorized API transport; never uses a ChatGPT tool or model."""

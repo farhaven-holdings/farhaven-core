@@ -3,13 +3,32 @@
 New properties are inserted into existing formula-ready Deals rows. Existing
 records are never silently overwritten by a new preliminary model. The ledger
 retains all refreshed estimates; conflicting existing rows need reconciliation.
-No changes to BEST or emails in this phase.
+Only engine-owned preliminary records can refresh; linked BEST rows and
+manual/verified records are protected. No changes to BEST or emails in this phase.
 """
 import hashlib
 from filter_deals import number, property_key
 from publication import arithmetic_ok, current_status, instant, https
 from watchlist_plan import owner_snapshot
-from watchlist_sync import at, populated, cell, digest, DEALS_EXPECTED, DEALS_FORMULA_COLUMNS
+from watchlist_sync import at, populated, cell, digest, DEALS_EXPECTED, DEALS_FORMULA_COLUMNS, FINANCE_HEADER
+from execution_risk import assess
+
+def same(a,b):
+    if type(a) in (int,float) and type(b) in (int,float):
+        return abs(a-b)<1e-8
+    return (a or "")==(b or "")
+
+def owned_preliminary(old, finance, pid, best_ids):
+    # A formula-linked Best entry would otherwise change indirectly without publication.
+    if pid in best_ids or not pid.startswith("CORE-") or not str(at(old,39) or "").startswith("PRELIMINARY"):
+        return False
+    if any(populated(at(old,c)) for c in (20,44,46,47,48,51,55,56,57,63,64,65,67)):
+        return False
+    if at(old,61) not in ("","Not reviewed",None) or at(old,62) not in ("","Heuristic only",None):
+        return False
+    # Only engine-generated, provisional financing rows may be updated automatically.
+    return not any(at(r,1)==pid and at(r,21) in {"RECOMMENDED","REVIEW ONLY"} and
+                   (not str(at(r,3) or "").startswith("Core ") or at(r,20)!="PRELIMINARY") for r in finance[1:])
 
 def plan_candidate_writes(result,config,snapshot,scanned_at):
     ids,owners=owner_snapshot(snapshot["deals_identity"],snapshot["deals_status"],snapshot["best"],snapshot["read_at"],scanned_at)
@@ -26,34 +45,49 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
           all(isinstance(at(deals[i-1],c),str) and at(deals[i-1],c).startswith("=") for c in DEALS_FORMULA_COLUMNS) and
           not any(populated(v) for c,v in enumerate(deals[i-1],1) if c not in DEALS_FORMULA_COLUMNS)]
     properties={property_key(r["property"]):r["property"] for r in result["rows"] if property_key(r["property"])}
-    updates=[]; expected=[]; retained=[]; unresolved=[]
+    updates=[]; expected=[]; retained=[]; unresolved=[]; refreshed=[]
+    finance=snapshot.get("finance_grid") or snapshot.get("financing_values") or []
+    best_ids={str(at(r,16)) for r in snapshot["best"][1:] if populated(at(r,16))}
     for x in result["candidate_ledger"]:
         key=x["key"]
         if not key:
             unresolved.append({"address":x["address"],"reason":"missing_canonical_identity"})
             continue
-        if key in ids:
-            # Preserve both source evidence and existing verified/owner-controlled
-            # underwriting. Existing candidate re-screen remains visible in ledger.
-            i=locations[ids[key]]
-            retained.append({"key":key,"id":ids[key],"row":i,"owner_status":owners[key],
-                             "reason":"existing_row_preserved; reconcile changed inputs before update",
-                             "ask_changed":at(deals[i-1],14)!=x["asking_price"]})
-            continue
-        if not free:
-            return {"ready":False,"reason":"insufficient_preformatted_deals_rows","updates":[],
-                    "retained_existing":retained,"unresolved":unresolved}
-        i=free.pop(0);pid="CORE-"+hashlib.sha256(key.encode()).hexdigest()[:16].upper()
-        if pid in locations:raise ValueError("Property ID collision")
-        locations[pid]=i
         p=properties[key]
         evidence,error=current_status(p,instant(scanned_at))
+        existing=key in ids
+        old=[]
+        if existing:
+            pid=ids[key];i=locations[pid];old=deals[i-1]
+            # A stale/unverified price cannot replace an existing price. A sourced
+            # same-price condition update is allowed; nothing here asserts live availability.
+            live_price=bool(evidence and not error and evidence.get("status") in {"active","private_available"} and
+                            number(evidence.get("price")) and evidence["price"]==x["asking_price"])
+            same_ask=same(at(old,14),x["asking_price"])
+            sourced_condition=bool(p.get("condition_notes") or p.get("description")) and bool(p.get("condition_source") or p.get("evidence_source")) and p.get("evidence_observed_on")==result["as_of"]
+            if (not owned_preliminary(old,finance,pid,best_ids) or
+                owners[key] in {"Pass","Closed","Owned","Under Contract","Offer Sent","Hold"} or
+                not (live_price or (same_ask and sourced_condition)) or
+                not x.get("asking_price_scenario") or not finance or tuple(finance[0])!=FINANCE_HEADER):
+                retained.append({"key":key,"id":pid,"row":i,"owner_status":owners[key],
+                                 "reason":"existing_row_preserved; requires current evidence and unprotected engine-owned inputs",
+                                 "ask_changed":not same_ask})
+                continue
+            if not all(isinstance(at(old,c),str) and at(old,c).startswith("=") for c in DEALS_FORMULA_COLUMNS):
+                raise ValueError("Existing candidate formulas missing")
+        else:
+            if not free:
+                return {"ready":False,"reason":"insufficient_preformatted_deals_rows","updates":[],
+                        "retained_existing":retained,"unresolved":unresolved}
+            i=free.pop(0);pid="CORE-"+hashlib.sha256(key.encode()).hexdigest()[:16].upper()
+            if pid in locations:raise ValueError("Property ID collision")
+            locations[pid]=i
         availability="Unverified"
         if evidence and not error:
             availability={"active":"Active","private_available":"Private Available","sold":"Sold",
                 "off_market":"Off Market","withdrawn":"Withdrawn","expired":"Expired",
                 "pending":"Pending","under_contract":"Under Contract"}.get(evidence["status"],"Unverified")
-        owner=x["owner_status"] if x["owner_status"] in {"New","Interested","Investigating","Offer Sent","Under Contract","Hold","Pass","Closed","Owned"} else "New"
+        owner=owners[key] if existing else x["owner_status"] if x["owner_status"] in {"New","Interested","Investigating","Offer Sent","Under Contract","Hold","Pass","Closed","Owned"} else "New"
         next_move="Core rank "+str(x["rank"])+" | "+x["stage"].replace("_"," ")+" | "+x["discovery_reason"]
         best=x["best_scenario"];base=x["asking_price_scenario"]
         risk=x.get("execution_risk",{})
@@ -84,13 +118,30 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
                 23:base["monthly_insurance"]*12,24:base["monthly_other_costs"],25:base["reserve_rate"],
                 26:base["loan_amount"]/base["price"],27:base["annual_interest_rate"],49:base["funding"]})
             modeled=True
+        if existing:
+            if not modeled:
+                retained.append({"key":key,"id":pid,"row":i,"owner_status":owner,"reason":"no safe comparable scenario"})
+                continue
+            # Identity, owner decisions, source history and unrelated data stay intact.
+            for c in (1,2,3,4,5,70): d.pop(c,None)
+            if not evidence or error:
+                d.pop(12,None);d.pop(40,None);d.pop(41,None);d.pop(43,None);d.pop(45,None)
+            if at(old,15) not in (None,"",at(old,14)):
+                retained.append({"key":key,"id":pid,"row":i,"owner_status":owner,"reason":"existing offer price protected"})
+                continue
+            changes={c:v for c,v in d.items() if not same(at(old,c),v)}
+            if not changes:
+                retained.append({"key":key,"id":pid,"row":i,"owner_status":owner,"reason":"already current"})
+                continue
+            d=changes
+            refreshed.append({"key":key,"id":pid,"row":i,"owner_status":owner})
         updates.extend(cell("Deals",i,c,v) for c,v in d.items())
-        expected.append({"id":pid,"row":i,"owner_status":owner,"modeled":modeled,
+        expected.append({"id":pid,"key":key,"row":i,"owner_status":owner,"modeled":modeled,"existing":existing,
                          "cash":base["cash_invested"] if modeled else None,
                          "cf":base["net_monthly_cash_flow"] if modeled else None,
                          "coc":base["cash_on_cash"] if modeled else None})
     return {"ready":True,"updates":updates,"snapshot_hash":digest(snapshot),"expected_candidates":expected,
-            "retained_existing":retained,"unresolved":unresolved,
+            "retained_existing":retained,"refreshed_existing":refreshed,"unresolved":unresolved,
             "note":"Candidate ingestion only. Apply and read back before preparing any independent Best publication plan."}
 
 def verify_candidate_readback(plan,deals_values):
@@ -105,4 +156,50 @@ def verify_candidate_readback(plan,deals_values):
                 value=at(row,col)
                 if type(value) not in (int,float) or abs(value-x[key])>tol:
                     raise ValueError("Candidate financial mismatch: "+key)
+    return True
+
+def plan_candidate_finance(plan,result,snapshot):
+    """One engine-owned current scenario per candidate; base and finance update together."""
+    finance=snapshot.get("finance_grid") or snapshot.get("financing_values") or []
+    if not finance or tuple(finance[0])!=FINANCE_HEADER:
+        raise ValueError("Financing Options schema changed")
+    ledger={x["key"]:x for x in result["candidate_ledger"]}
+    available=[i for i,r in enumerate(finance[1:],2) if i<=200 and not any(populated(v) for c,v in enumerate(r,1) if c not in {14,15,16,17,18})]
+    expected=[]
+    for e in plan["expected_candidates"]:
+        if not e["modeled"]:continue
+        x=ledger[e["key"]];s=x["best_scenario"];pid=e["id"]
+        if not s:raise ValueError("Modeled row without scenario")
+        rows=[i for i,r in enumerate(finance[1:],2) if at(r,1)==pid and at(r,21) in {"RECOMMENDED","REVIEW ONLY"}]
+        if len(rows)>1:raise ValueError("Duplicate current financing rows")
+        if rows:
+            i=rows[0];old=finance[i-1]
+            if not str(at(old,3) or "").startswith("Core ") or at(old,20)!="PRELIMINARY":
+                raise ValueError("Cannot overwrite manual financing row")
+        else:
+            if not available:raise ValueError("Insufficient Financing Options capacity")
+            i=available.pop(0)
+        risk=x["execution_risk"]
+        blocked=bool(risk["promotion_blockers"])
+        selection="REVIEW ONLY" if blocked else "RECOMMENDED"
+        reason="; ".join(risk["promotion_blockers"]) if blocked else "Conditional screening scenario; verify price, rehab, rent and funding"
+        f=[pid,x["address"],"Core "+result["as_of"]+" conditional",s["price"],s["rehab"],s["closing_costs"]+s["holding_costs"]+s["other_upfront"],s["owner_rent"],
+           s["monthly_taxes"]*12,s["monthly_insurance"]*12,s["monthly_other_costs"],s["reserve_rate"],s["loan_amount"]/s["price"],s["annual_interest_rate"],
+           f"=D{i}*L{i}",f"=D{i}+E{i}+F{i}-N{i}",f"=IF(N{i}=0,0,IF(M{i}=0,N{i}/360,-PMT(M{i}/12,360,N{i})))",
+           f"=G{i}-H{i}/12-I{i}/12-J{i}-G{i}*K{i}-P{i}",f'=IF(O{i}>0,Q{i}*12/O{i},"")',
+           "Illustrative - confirm lender" if s["loan_amount"] else "Cash - verify funds","PRELIMINARY",selection,reason,x["listing_url"] or "Source URL unavailable"]
+        plan["updates"].extend(cell("Financing Options",i,c,v,formula=c in {14,15,16,17,18}) for c,v in enumerate(f,1))
+        expected.append({"row":i,"id":pid,"selection":selection,"cash":s["cash_invested"],"cf":s["net_monthly_cash_flow"],"coc":s["cash_on_cash"],"price":s["price"]})
+    plan["expected_finance"]=expected
+    return plan
+
+def verify_finance_readback(plan,finance):
+    for e in plan.get("expected_finance",[]):
+        r=finance[e["row"]-1]
+        if at(r,1)!=e["id"] or at(r,21)!=e["selection"]:
+            raise ValueError("Financing row identity/selection mismatch")
+        for col,k,t in ((4,"price",.01),(15,"cash",.05),(17,"cf",.05),(18,"coc",.00002)):
+            v=at(r,col)
+            if type(v) not in (int,float) or abs(v-e[k])>t:
+                raise ValueError("Financing math mismatch: "+k)
     return True

@@ -22,7 +22,7 @@ ACTIVE = {"active", "private_available"}
 INACTIVE = {"sold", "off_market", "withdrawn", "expired", "pending", "under_contract"}
 SOURCE_TYPES = {"mls", "broker", "zillow_live_search", "zillow_off_market", "seller_direct"}
 LIVE_METHODS = {"live_mls", "live_listing_page", "live_api", "seller_message"}
-OWNER_PASS = {"pass", "closed"}
+OWNER_PASS = {"pass", "closed", "owned"}
 SUPPORTED_MORTGAGE_MONTHS = {180, 240, 300, 360}
 MAX_STATUS_AGE_HOURS = 30
 MAX_MATH_DRIFT_ABS = 15.0
@@ -165,6 +165,11 @@ def analyze(p, scanned_at):
     elif latest["status"] == "active":
         errors.append("no current listing price from source evidence")
 
+    risk = p.get("execution_risk")
+    if not isinstance(risk,dict) or risk.get("condition") not in {"light","moderate","major","unknown"} or not isinstance(risk.get("promotion_blockers"),list):
+        errors.append("missing structured execution-risk assessment")
+    elif risk["promotion_blockers"] or risk["condition"] in {"major","unknown"}:
+        errors.append("unresolved condition or execution risk; review only")
     f = p.get("financials")
     if not isinstance(f, dict):
         errors.append("missing financials"); return {"id":pid,"decision":"BLOCK","errors":errors,"flags":flags}
@@ -222,6 +227,8 @@ def analyze(p, scanned_at):
             raise ValueError(f"CoC mismatch: claimed {f['claimed_coc']}, expected {coc:.4f}")
         if num(f.get("claimed_monthly_debt"),"claimed_monthly_debt",min_value=0,optional=True) is not None and abs(f["claimed_monthly_debt"]-debt)>MAX_MATH_DRIFT_ABS:
             raise ValueError(f"mortgage payment mismatch: claimed {f['claimed_monthly_debt']}, expected {debt:.0f}")
+        if net<900 or coc<.30:
+            errors.append("below preliminary shortlist return floor")
         result = {"id":pid,"address":p["address"],"decision":"BLOCK" if errors else "SHORTLIST", "errors":errors,"flags":flags,
                   "owner_status": str(p.get("owner_status") or "New"), "listing_url": p.get("listing_url"),
                   "listing_status": latest["status"], "status_checked_at": latest["checked"].isoformat(),

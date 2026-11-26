@@ -39,6 +39,8 @@ def screening_inputs(p, config):
         "loan_term_years":profile["loan_term_years"],
         "closing_costs":round(ask*profile["closing_fraction"],2),
     }]
+    if risk["auction_or_restricted"]:
+        financing = []  # cash sensitivity only; not permission to bid or proof of executable terms
     return {**p,"cost_estimates":costs,"financing_options":financing,
             "expense_estimate":expenses,"screening_assumptions":profile["basis"],
             "execution_risk":risk}

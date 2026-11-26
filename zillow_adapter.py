@@ -33,6 +33,7 @@ def normalize_search(payload, checked_on, active_filter=False):
                            "source":"Zillow connector search","source_url":url,"listing_url":url,
                            "description":r.get("description") if isinstance(r.get("description"),str) else None,
                            "listing_type":r.get("listingType") or r.get("listingSubType"),
+                           "listing_terms":r.get("listingTerms"),
                            "days_on_market":r.get("daysOnMarket"),
                            "condition_source":url,
                            "availability_requires_verification":True})

@@ -4,9 +4,9 @@ from filter_deals import number
 
 # These phrases are conservative review triggers, not a diagnosis of condition.
 MAJOR = r"\b(?:gutted|gut rehab|full gut|down to (?:the )?studs|to the studs|reconstruction|fire damage[sd]?|major structural|structural damage|needs (?:a )?(?:complete|total|full|extensive|major) (?:rehab|renovation|renovations|rehabilitation)|complete rehab|major rehab|uninhabitable|unlivable|redevelopment)\b"
-MODERATE = r"\b(?:fixer.upper|needs (?:work|repairs|updating|tlc|renovation|renovations)|handyman special|rehab opportunity|investment opportunity|as.is)\b"
-LIGHT = r"\b(?:turnkey|turn.key|move.in ready|rent.ready|fully renovated|newly renovated)\b"
-AUCTION = r"\b(?:auction|cash.only|cash buyers only|no inspection contingenc\w*|no inspection allowed|no financing)\b"
+MODERATE = r"\b(?:fixer.upper|needs (?:work|repairs|updating|tlc|renovation|renovations)|handyman special|rehab opportunity|sweat equity|investor special)\b"
+LIGHT = r"\b(?:turnkey|turn.key|move.in ready|rent.ready|fully renovated|newly renovated|beautifully renovated|recently renovated)\b"
+AUCTION = r"\b(?:auction|cash.only|cash buyers only|no inspection contingenc\w*|no inspection allowed|no financing|cash or hard money preferred|quit.claims? deed|buyer.s premium|no inspection or financing contingenc\w*)\b"
 BASEMENT = r"\b(?:(?P<a>\d+|one|two|three|four)\s+(?:additional\s+)?(?:basement|below.grade|lower.level)\s+bedrooms?|(?P<b>\d+|one|two|three|four)\s+(?:additional\s+)?bedrooms?\s+(?:in|on)\s+(?:the\s+)?(?:finished\s+)?(?:basement|lower level))\b"
 BASEMENT_UNCOUNTED = r"\b(?:basement|below.grade|lower.level)\s+bedrooms?\b|\bbedrooms?\s+(?:in|on)\s+(?:the\s+)?(?:finished\s+)?(?:basement|lower level)\b"
 WORDS = {"one":1,"two":2,"three":3,"four":4}
@@ -18,7 +18,10 @@ def assess(p, config):
     major = bool(re.search(MAJOR, description))
     moderate = bool(re.search(MODERATE, description))
     light = bool(re.search(LIGHT, description))
-    auction = bool(re.search(AUCTION, description))
+    terms = p.get("listing_terms")
+    cash_terms = isinstance(terms,list) and {str(x).strip().casefold() for x in terms}=={"cash"}
+    auction = bool(re.search(AUCTION, description)) or cash_terms
+    multi = "multi" in str(p.get("property_type") or "").casefold()
     match = re.search(BASEMENT, description)
     suspect = None
     if match:
@@ -30,7 +33,8 @@ def assess(p, config):
     estimated = p.get("estimated_paying_beds")
     if estimated is None:
         estimated = listed
-    if basement and not legal and suspect and type(listed) is int:
+    if basement and not legal and type(listed) is int:
+        suspect = suspect or 1
         estimated = max(0, min(estimated if type(estimated) is int else listed, listed-suspect))
     condition = "major" if major else "moderate" if moderate else "light" if light else "unknown"
     profile = config["preliminary_screen"]
@@ -47,6 +51,8 @@ def assess(p, config):
         blockers.append("auction_or_restricted_funding_review")
     if basement and not legal:
         blockers.append("basement_bedroom_legal_capacity_review")
+    if multi and not legal:
+        blockers.append("multifamily_legal_capacity_and_operator_layout_review")
     if p.get("condition_evidence_conflict"):
         blockers.append("conflicting_condition_evidence")
     return {"condition":condition,"auction_or_restricted":auction,
@@ -64,7 +70,7 @@ def stress(s, config, risk=None):
     rehab = s["rehab"]
     threshold = config["min_cash_on_cash"]
     cap = cf*12/threshold-(cash-rehab)
-    cap = max(0,cap) if cf>=config["min_monthly_cash_flow"] else None
+    cap = cap if cf>=config["min_monthly_cash_flow"] and cap>=0 else None
     high = max(rehab, (risk or {}).get("rehab_high",rehab))
     stress_cash = cash+high-rehab
     # A fixed master lease is not reduced merely because one resident leaves.
