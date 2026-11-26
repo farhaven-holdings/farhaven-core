@@ -17,6 +17,7 @@ from validate_config import validate_config, validate_catalog
 from refinance import refinance
 from zillow_adapter import normalize_search
 from watchlist_plan import sheet_preview
+from reconcile_sources import reconcile
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
@@ -26,6 +27,11 @@ def run(payload, config, as_of, rehab_catalog=None):
     properties = list(payload.get("properties",[]))
     if "zillow_search" in payload:
         properties.extend(normalize_search(payload["zillow_search"],as_of,payload.get("zillow_active_filter") is True)["properties"])
+    reconciliation_errors = []
+    if "listing_observations" in payload:
+        if "scanned_at" not in payload:
+            raise ValueError("listing_observations require an offset-aware scanned_at")
+        properties,reconciliation_errors = reconcile(properties,payload["listing_observations"],payload["scanned_at"])
     enrichment = merge_evidence(properties,payload.get("evidence",[]),as_of)
     rows = filter_listings(enrichment["properties"], config, as_of)
     preview_rows = []
@@ -64,6 +70,7 @@ def run(payload, config, as_of, rehab_catalog=None):
     result = {"as_of":as_of.isoformat(), "config_version":config["version"],
             "fetched_count":len(properties),
             "enrichment_errors":enrichment["errors"],
+            "reconciliation_errors":reconciliation_errors,
             "discovery_counts":dict(Counter(r["status"] for r in rows)),
             "discovery_reasons":dict(Counter(r["reason"] for r in rows)),
             "screening_shortlist":shortlist(preview_rows,config),
