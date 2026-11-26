@@ -8,8 +8,12 @@ from filter_deals import filter_listings
 from analyze_deal import analyze
 from scenarios import generate, shortlist
 from analyze_layout import review_layout, evaluate_conversion
+from media_review import review_media
+from estimate_rehab import estimate_rehab
 
-def run(payload, config, as_of):
+def run(payload, config, as_of, rehab_catalog=None):
+    if rehab_catalog is None:
+        rehab_catalog = json.loads(Path(__file__).with_name('rehab_rates.json').read_text())
     rows = filter_listings(payload["properties"], config, as_of)
     for row in rows:
         p = row["property"]
@@ -17,6 +21,12 @@ def run(payload, config, as_of):
             row["scenarios"] = []
             continue
         row["layout_review"] = review_layout(p, config)
+        row["media_review"] = review_media(p.get("media_manifest", []), p.get("media_observations", []))
+        if "rehab_scope" in p:
+            if "rehab_contingency_rate" not in p:
+                row["rehab_estimate"] = {"status":"incomplete","reason":"explicit_contingency_required"}
+            else:
+                row["rehab_estimate"] = estimate_rehab(p["rehab_scope"],rehab_catalog,p["rehab_contingency_rate"])
         inputs = p.get("scenarios") or generate(p, config)
         row["scenarios"] = [analyze(p, s, config) for s in inputs]
         row["layout_scenarios"] = []
