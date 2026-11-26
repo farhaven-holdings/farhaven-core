@@ -18,6 +18,7 @@ from refinance import refinance
 from zillow_adapter import normalize_search
 from watchlist_plan import sheet_preview
 from reconcile_sources import reconcile
+from recheck_backlog import recheck_queue
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
@@ -82,6 +83,9 @@ def run(payload, config, as_of, rehab_catalog=None):
             "shortlist":shortlist(rows, config), "rows":rows}
     if "watchlist_snapshot" in payload and "scanned_at" in payload:
         result["watchlist_preview"] = sheet_preview(result,config,payload["watchlist_snapshot"],payload["scanned_at"])
+        if "listing_status" in payload["watchlist_snapshot"]:
+            result["recheck_coverage"] = recheck_queue(result,payload["watchlist_snapshot"],payload["scanned_at"])
+            result["watchlist_preview"]["safe_to_replace_best"] = result["recheck_coverage"]["complete"] and result["watchlist_preview"]["approved"]
     return result
 
 def main():
