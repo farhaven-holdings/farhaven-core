@@ -1,0 +1,61 @@
+import unittest
+from test_pipeline import CONFIG, TODAY, prop, scenario
+from run import run
+
+MANIFEST=[{"id":"plan","kind":"floorplan","source_url":"https://example.com/plan"},
+          {"id":"photo","kind":"photo","source_url":"https://example.com/photo"}]
+OBS=[{"media_id":m["id"],"basis":"direct_visual","observation":"synthetic test evidence"} for m in MANIFEST]
+PROPOSAL={"location":"bonus room","evidence_refs":["plan"],"added_bedrooms":1,
+          "incremental_rehab":5000,"cost_source":"test estimate",
+          "incremental_monthly_costs":0,"baseline_scenario_index":0}
+SCOPE=[{"name":"Paint rooms","quantity":3,"unit":"room","rate_id":"paint_room","evidence_refs":["photo"]}]
+
+def test_property(**kwargs):
+    return prop(bedrooms=4,legal_paying_beds=4,asking_price=120000,
+                scenarios=[scenario(rehab=20000)],media_manifest=MANIFEST,media_observations=OBS) | kwargs
+
+class OptimizeTests(unittest.TestCase):
+    def test_conversion_can_rescue_failed_baseline(self):
+        p=test_property(layout_proposals=[PROPOSAL])
+        out=run({"properties":[p]},CONFIG,TODAY)
+        self.assertEqual(out["rows"][0]["scenarios"][0]["qualification"],"failed")
+        self.assertFalse(out["shortlist"])
+        pick=out["improvement_queue"][0]["improvement"]
+        self.assertEqual(pick["before"]["owner_rent"],2400)
+        self.assertEqual(pick["after"]["owner_rent"],3000)
+        self.assertTrue(pick["after"]["financial_thresholds_met"])
+        self.assertFalse(pick["publication_allowed"])
+        self.assertEqual(p["bedrooms"],4)
+
+    def test_uninspected_plan_cannot_promote_conversion(self):
+        p=test_property(layout_proposals=[PROPOSAL],media_observations=[])
+        out=run({"properties":[p]},CONFIG,TODAY)
+        self.assertFalse(out["improvement_queue"])
+
+    def test_complete_scope_can_rescue_failed_baseline(self):
+        p=test_property(rehab_scope=SCOPE,rehab_contingency_rate=.1,rent_ready_scope_complete=True)
+        out=run({"properties":[p]},CONFIG,TODAY)
+        self.assertEqual(out["rows"][0]["scenarios"][0]["rehab"],20000)
+        best=out["improvement_queue"][0]["improvement"]
+        self.assertEqual(best["kind"],"supported_scope")
+        self.assertEqual(best["case"],"downside")
+        self.assertEqual(best["after"]["rehab"],660)
+        self.assertFalse(best["publication_allowed"])
+
+    def test_partial_scope_does_not_replace_rehab(self):
+        p=test_property(rehab_scope=SCOPE,rehab_contingency_rate=.1)
+        self.assertFalse(run({"properties":[p]},CONFIG,TODAY)["improvement_queue"])
+
+    def test_partial_gallery_does_not_replace_rehab(self):
+        p=test_property(rehab_scope=SCOPE,rehab_contingency_rate=.1,
+                        rent_ready_scope_complete=True,media_observations=OBS[1:])
+        self.assertFalse(run({"properties":[p]},CONFIG,TODAY)["improvement_queue"])
+
+    def test_unknown_repair_price_does_not_replace_rehab(self):
+        p=test_property(rehab_scope=SCOPE+[dict(SCOPE[0],rate_id="unknown")],
+                        rehab_contingency_rate=.1,rent_ready_scope_complete=True)
+        self.assertFalse(run({"properties":[p]},CONFIG,TODAY)["improvement_queue"])
+
+    def test_offmarket_no_optimization(self):
+        p=test_property(status="off_market",layout_proposals=[PROPOSAL])
+        self.assertFalse(run({"properties":[p]},CONFIG,TODAY)["improvement_queue"])
