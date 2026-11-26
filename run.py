@@ -19,6 +19,7 @@ from zillow_adapter import normalize_search
 from watchlist_plan import sheet_preview
 from reconcile_sources import reconcile
 from recheck_backlog import recheck_queue
+from audit_trail import calculation_record
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
@@ -50,6 +51,9 @@ def run(payload, config, as_of, rehab_catalog=None):
                 row["rehab_estimate"] = estimate_rehab(p["rehab_scope"],rehab_catalog,p["rehab_contingency_rate"])
         inputs = p.get("scenarios") or generate(p, config)
         row["scenarios"] = [analyze(p, s, config) for s in inputs]
+        row["calculation_records"] = [calculation_record(p,s,r,config,rehab_catalog,as_of) for s,r in zip(inputs,row["scenarios"])]
+        for r,record in zip(row["scenarios"],row["calculation_records"]):
+            r["calculation_id"]=record["calculation_id"]
         row["layout_scenarios"] = []
         for proposal in p.get("layout_proposals", []):
             index = proposal.get("baseline_scenario_index")
@@ -65,6 +69,9 @@ def run(payload, config, as_of, rehab_catalog=None):
                 row["expense_estimate"] = proxy["expense_estimate"]
                 inputs = generate(proxy,config)
                 row["screening_scenarios"] = [analyze(proxy,s,config) for s in inputs]
+                row["calculation_records"] = [calculation_record(proxy,s,r,config,rehab_catalog,as_of,proxy["expense_estimate"]) for s,r in zip(inputs,row["screening_scenarios"])]
+                for r,record in zip(row["screening_scenarios"],row["calculation_records"]):
+                    r["calculation_id"]=record["calculation_id"]
                 preview_rows.append({**row,"scenarios":row["screening_scenarios"]})
         row["refinance_scenarios"] = [refinance(x.get("acquisition",{}),x.get("exit_terms",{}),config) for x in p.get("refinance_scenarios",[])]
         row["improvement_scenarios"] = optimize(p, inputs, row, config)
