@@ -1,0 +1,82 @@
+{
+  "version": "2026-11-26.v1",
+  "status": "Historical conversation references, pending invoice/quote reconciliation",
+  "rates": [
+    {
+      "id": "paint_room",
+      "trade": "paint",
+      "unit": "room",
+      "low": 180,
+      "high": 200,
+      "contractor": "Kristopher",
+      "evidence": "Historical quote discussed in 1961 Taylor and Farhaven rehab evidence reference",
+      "status": "historical_quote"
+    },
+    {
+      "id": "tub_reglaze",
+      "trade": "bath",
+      "unit": "tub",
+      "low": 280,
+      "high": 280,
+      "contractor": "Kristopher",
+      "evidence": "Historical quote, 19929 Monte Vista turnover discussion",
+      "status": "historical_quote"
+    },
+    {
+      "id": "blind_material",
+      "trade": "blinds",
+      "unit": "blind",
+      "low": 25,
+      "high": 35,
+      "evidence": "19929 Monte Vista historical material estimate",
+      "status": "historical_estimate"
+    },
+    {
+      "id": "blind_labor",
+      "trade": "blinds",
+      "unit": "blind",
+      "low": 5,
+      "high": 5,
+      "contractor": "Damon",
+      "evidence": "19929 Monte Vista historical labor quote",
+      "status": "historical_quote"
+    },
+    {
+      "id": "vanity_labor",
+      "trade": "bath",
+      "unit": "vanity",
+      "low": 125,
+      "high": 125,
+      "evidence": "20200 Monte Vista historical tracker amount recalled in Taylor discussion",
+      "status": "historical_reference"
+    }
+  ],
+  "scope_comparables": [
+    {
+      "property": "20200 Monte Vista",
+      "scope": "cabinet paint",
+      "amount": 275
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "kitchen/bath LVP",
+      "amount": 1165.52
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "stairs carpet",
+      "amount": 400
+    },
+    {
+      "property": "20135 Ilene (exact tracker to verify)",
+      "scope": "kitchen refresh",
+      "amount": 2200
+    },
+    {
+      "property": "20135 Ilene (exact tracker to verify)",
+      "scope": "flooring",
+      "amount": 1800
+    }
+  ],
+  "notes": "Scope comparables are not unit rates. Do not automatically price whole-house work from them. All records need original evidence before being labeled paid."
+}
