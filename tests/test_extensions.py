@@ -90,3 +90,33 @@ class Extensions(unittest.TestCase):
     def test_one_property_one_pick(self):
         out = run({"properties":[prop(scenarios=[scenario(),scenario()])]}, CONFIG, TODAY)
         self.assertEqual(len(out["shortlist"]),1)
+
+    def test_owner_interested_survives_refresh(self):
+        rows = filter_listings([prop(checked_on="2026-10-01", owner_status="Interested"),prop()], CONFIG, TODAY)
+        self.assertEqual(rows[0]["property"]["owner_status"],"Interested")
+
+    def test_owner_closed_survives_refresh(self):
+        rows = filter_listings([prop(checked_on="2026-10-01", owner_status="Closed"),prop()], CONFIG, TODAY)
+        self.assertEqual(rows[0]["property"]["owner_status"],"Closed")
+        self.assertEqual(rows[0]["status"],"excluded")
+
+    def test_shortlist_maximum_preserves_all_candidates(self):
+        records = [prop(address=f"{i} Test Ave",scenarios=[scenario()]) for i in range(1,8)]
+        out = run({"properties":records}, CONFIG, TODAY)
+        self.assertEqual(len(out["shortlist"]),5)
+        self.assertEqual(len(out["rows"]),7)
+
+    def test_cli_roundtrip(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            src, dest = Path(directory)/"input.json", Path(directory)/"result.json"
+            src.write_text(json.dumps({"properties":[prop(scenarios=[scenario()])]}))
+            subprocess.run([sys.executable,"run.py",str(src),"--as-of",TODAY.isoformat(),
+                            "--output",str(dest)],check=True)
+            result = json.loads(dest.read_text())
+            self.assertEqual(result["shortlist"][0]["scenario"]["owner_rent"],3000)
+            self.assertEqual(result["config_version"],CONFIG["version"])
