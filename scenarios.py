@@ -7,9 +7,12 @@ def generate(property_data, config):
         return []
     ask = property_data["asking_price"]
     prices = [(ask, None)]
-    # A sensitivity is not an accepted offer. Evidence enables near-hit classification.
-    for discount in (5000, 10000):
-        if discount <= config["near_hit_max_discount"] and ask > discount:
+    # A bounded grid finds the smallest tested discount, not merely $5k or $10k.
+    maximum, step = config["near_hit_max_discount"], config["negotiation_step"]
+    if type(step) is not int or step <= 0 or type(maximum) is not int or maximum < 0:
+        raise ValueError("Invalid negotiation search configuration")
+    for discount in sorted(set(range(step, maximum+1, step)) | {maximum}):
+        if 0 < discount < ask:
             prices.append((ask - discount, property_data.get("negotiation_evidence")))
     results = []
     for price, evidence in prices:
@@ -32,26 +35,30 @@ def generate(property_data, config):
 def shortlist(rows, config):
     """One result per property. Preliminary, not a purchase or publication decision."""
     def preference(s):
-        return ({"qualified":2, "near_hit":1, "near_target":0}[s["qualification"]],
-                s["cash_on_cash"] >= config["preferred_cash_on_cash"],
-                s["rehab"] <= config["preferred_rehab_max"],
-                s["net_monthly_cash_flow"], -s["cash_invested"])
+        return ({"qualified":3, "near_hit":2, "negotiation_review":1, "near_target":0}[s["qualification"]],
+                -s["discount_required"],
+                s["net_monthly_cash_flow"], s["cash_on_cash"], -s["cash_invested"])
     picks = []
     for row in rows:
         if row["status"] != "candidate":
             continue
         scenarios = row["scenarios"]
-        # Actual-price hits first. Documented near-hits second. Unsubstantiated
-        # discounts stay visible in scenario details but do not make the shortlist.
-        eligible = [s for s in scenarios if s["qualification"] in {"qualified", "near_hit", "near_target"}]
+        # Retain mathematically viable bounded offers, even without seller evidence.
+        eligible = [s for s in scenarios if s["qualification"] in {"qualified", "near_hit", "negotiation_review", "near_target"}]
         if not eligible:
             continue
         best = max(eligible, key=preference)
+        ask_cases = [s for s in scenarios if s.get("price") == row["property"]["asking_price"] and "net_monthly_cash_flow" in s]
+        baseline = next((s for s in ask_cases if s["funding"] == best["funding"]), None)
+        passing = [s for s in eligible if s["financial_thresholds_met"] and s["funding"] == best["funding"]]
+        target = min(passing, key=lambda s: s["discount_required"]) if passing else None
         picks.append({"address":row["property"]["address"],
                       "city":row["property"]["city"], "zip":row["property"]["zip"],
                       "source_url":row["property"]["source_url"],
                       "listing_url":row["property"].get("listing_url"),
                       "asking_price":row["property"]["asking_price"],
                       "owner_status":row["property"].get("owner_status","New"),
-                      "scenario":best})
+                      "scenario":best, "asking_price_scenario":baseline,
+                      "highest_tested_qualifying_price":target["price"] if target else None,
+                      "next_action":"verify seller flexibility and assumptions" if best["discount_required"] else "verify underwriting assumptions"})
     return sorted(picks, key=lambda p: preference(p["scenario"]), reverse=True)[:config["shortlist_limit"]]
