@@ -5,6 +5,7 @@ from pathlib import Path
 from datetime import date
 from run import run
 from watchlist_sync import plan_writes,batch_requests
+from candidate_sync import plan_candidate_writes
 from audit_trail import fingerprint
 from publication import instant
 from scan_market import write_atomic
@@ -15,20 +16,28 @@ def prepare(payload,config,catalog):
     if not isinstance(payload,dict) or "scanned_at" not in payload:
         raise ValueError("Scan requires offset-aware scanned_at")
     as_of=instant(payload["scanned_at"]).date()
-    result=run(payload,config,as_of,catalog)
+    # Core-only is the default. Enrichment can be run later without affecting discovery.
+    result=run({**payload,"run_auxiliary":payload.get("run_auxiliary",False)},config,as_of,catalog)
     records={r["calculation_id"]:r for row in result["rows"] for r in row.get("calculation_records",[])}
     report={"scan_id":fingerprint({"payload":payload,"config":config,"catalog":catalog}),
             "as_of":as_of.isoformat(),"config_version":config["version"],"catalog_version":catalog["version"],
             "source_coverage":payload.get("source_coverage",[]),"calculation_records":list(records.values()),
-            "result":result,"write_plan":{"ready":False,"reason":"complete_live_snapshot_required","updates":[]},"requests":[],
+            "result":result,"candidate_write_plan":{"ready":False,"reason":"complete_live_snapshot_required","updates":[]},"candidate_requests":[],"write_plan":{"ready":False,"reason":"complete_live_snapshot_required","updates":[]},"requests":[],
             "mode":"shadow_only","published":False,"email_sent":False}
     snapshot=payload.get("watchlist_snapshot")
     if snapshot and all(k in snapshot for k in ("deals_grid","financing_values","best_formulas","listing_status")):
-        plan=plan_writes(result,config,snapshot,payload["scanned_at"])
-        report["write_plan"]=plan
-        if plan.get("ready"):
-            report["requests"]=batch_requests(plan,SHEET_IDS,snapshot)
-    report["note"]="Shadow package only. Re-read native workbook, independently validate listing evidence and all publication rules, verify plan precondition and actual rendered readback before any production write or alert."
+        candidate_plan=plan_candidate_writes(result,config,snapshot,payload["scanned_at"])
+        report["candidate_write_plan"]=candidate_plan
+        if candidate_plan.get("ready"):
+            report["candidate_requests"]=batch_requests(candidate_plan,SHEET_IDS,snapshot)
+        if candidate_plan.get("ready") and not candidate_plan["updates"]:
+            plan=plan_writes(result,config,snapshot,payload["scanned_at"])
+            report["write_plan"]=plan
+            if plan.get("ready"):
+                report["requests"]=batch_requests(plan,SHEET_IDS,snapshot)
+        else:
+            report["write_plan"]={"ready":False,"reason":"apply_candidate_plan_and_refresh_snapshot_first" if candidate_plan.get("ready") else candidate_plan["reason"],"updates":[]}
+    report["note"]="Shadow package only. Candidate ingestion is independent of Best; apply candidate_requests and verify candidate readback before refreshing snapshot and preparing Best. Re-read native workbook, independently validate listing evidence and all publication rules, verify plan precondition and actual rendered readback before any production write or alert."
     return report
 
 def main():
