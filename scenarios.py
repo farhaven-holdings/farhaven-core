@@ -20,7 +20,7 @@ def generate(property_data, config):
         cash = {**common, "closing_costs":costs.get("cash_closing_costs"),
                 "loan_amount":0, "annual_interest_rate":0, "loan_term_years":0}
         results.append(cash)
-        for funding in property_data.get("financing_options", []):
+        for index, funding in enumerate(property_data.get("financing_options", [])):
             ltv = funding.get("ltv")
             if not number(ltv) or not 0 < ltv <= 1:
                 continue
@@ -29,6 +29,7 @@ def generate(property_data, config):
                             "annual_interest_rate":funding.get("annual_interest_rate"),
                             "loan_term_years":funding.get("loan_term_years"),
                             "lender":funding.get("lender"),
+                            "funding_key":f"option:{index}",
                             "minimum_loan":funding.get("minimum_loan")})
     return results
 
@@ -49,8 +50,8 @@ def shortlist(rows, config):
             continue
         best = max(eligible, key=preference)
         ask_cases = [s for s in scenarios if s.get("price") == row["property"]["asking_price"] and "net_monthly_cash_flow" in s]
-        baseline = next((s for s in ask_cases if s["funding"] == best["funding"]), None)
-        passing = [s for s in eligible if s["financial_thresholds_met"] and s["funding"] == best["funding"]]
+        baseline = next((s for s in ask_cases if s["funding_key"] == best["funding_key"]), None)
+        passing = [s for s in eligible if s["financial_thresholds_met"] and s["funding_key"] == best["funding_key"]]
         target = min(passing, key=lambda s: s["discount_required"]) if passing else None
         preferred_cases = [s for s in passing if s["cash_on_cash"] >= config["preferred_cash_on_cash"]]
         preferred = min(preferred_cases, key=lambda s: s["discount_required"]) if preferred_cases else None
