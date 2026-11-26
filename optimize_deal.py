@@ -87,7 +87,7 @@ def capacity_review(p, inputs, row, config):
             continue
         budget = after["net_monthly_cash_flow"]*12/config["min_cash_on_cash"]-after["cash_invested"]
         if base.get("investor_required") is True:
-            budget = min(budget,after["monthly_noi_before_reserve"]*12/config["investor_pre_debt_yield"]-after["total_project_cost"])
+            budget = min(budget,after["monthly_stabilized_noi"]*12/config["investor_pre_debt_yield"]-after["total_project_cost"])
         if budget > 0:
             options.append({"price":base["price"],"funding":after["funding"],
                             "discount_required":after["discount_required"],
