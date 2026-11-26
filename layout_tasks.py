@@ -1,6 +1,9 @@
 """Explicit media/layout handoff for promising leads, including already-qualified houses."""
 from filter_deals import property_key
 from filter_deals import number
+from pathlib import Path
+
+DESIGN_PROMPT=Path(__file__).with_name('LAYOUT_REVIEW_PROMPT.md').read_text()
 
 def layout_tasks(rows, picks, config):
     selected={(x["address"],x["city"],x["zip"]) for x in picks}
@@ -30,8 +33,8 @@ def layout_tasks(rows, picks, config):
                       "listing_url":p.get("listing_url"),"bathroom_review_required":bath,
                       "listed_bedrooms":p.get("bedrooms"),"listed_bathrooms":p.get("bathrooms"),
                       "floorplan_refs":plan_refs,"registered_floorplans":refs,"visually_reviewed_floorplans":seen,
-                      "status":status,"annotation_required_if_feasible":True,"annotation_verified":False,
+                      "status":status,"design_review_prompt":DESIGN_PROMPT,"annotation_required_if_feasible":True,"annotation_verified":False,
                       "next_action":("Second full bath: " if bath else "Layout: ")+status.replace("_"," ")+
-                      "; compare feasible locations across all relevant levels and no change; prefer the best resident experience, not a fixed floor or the cheapest plumbing. Preserve bedrooms, circulation and essential common space. Check access, privacy, room dimensions, wet walls, total cost and financial impact. Basement requires a usable finished route and operator evidence. Annotate original plan if feasible.",
+                      "; compare feasible locations across all relevant levels and no change; prefer the best resident experience, not a fixed floor or the cheapest plumbing. Preserve bedrooms, circulation and essential common space. Check access, privacy, room dimensions, wet walls, total cost and financial impact. Basement requires a usable finished route and operator evidence. Trace the entire affected space before and after; run geometry validation and revise unusable remnants before annotating.",
                       "publication_allowed":False,"buy_ready":False})
     return tasks
