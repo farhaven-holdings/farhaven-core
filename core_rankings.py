@@ -22,6 +22,8 @@ def candidate_ledger(rows,config):
             stage="qualifies_at_ask" if target["discount_required"]==0 else "negotiation_review"
         elif funding:
             stage="financing_research"
+        elif best and best["net_monthly_cash_flow"]>=config["min_monthly_cash_flow"]-config["near_target_cash_flow_tolerance"] and best["cash_on_cash"]>=config["min_cash_on_cash"]:
+            stage="near_target"
         else:
             stage="below_targets"
         ledger.append({"key":property_key(p),"address":p.get("address"),"city":p.get("city"),"zip":p.get("zip"),
@@ -34,10 +36,10 @@ def candidate_ledger(rows,config):
                        "monthly_cf":round(max(0,config["min_monthly_cash_flow"]-best["net_monthly_cash_flow"]),2),
                        "coc":round(max(0,config["min_cash_on_cash"]-best["cash_on_cash"]),6)},
                        "publication_allowed":False})
-    order={"qualifies_at_ask":0,"negotiation_review":1,"financing_research":2,"below_targets":3,"needs_inputs":4}
+    order={"qualifies_at_ask":0,"negotiation_review":1,"financing_research":2,"near_target":3,"below_targets":4,"needs_inputs":5}
     def rank(x):
         s=x["best_scenario"]
-        return (order.get(x["stage"],5),-strength(s) if s else 0,x["key"] or "")
+        return (order.get(x["stage"],6),-strength(s) if s else 0,x["key"] or "")
     ledger.sort(key=rank)
     for i,x in enumerate(ledger,1): x["rank"]=i
     return ledger
