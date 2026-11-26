@@ -95,8 +95,11 @@ class Regression(unittest.TestCase):
         self.assertEqual(r["qualification"], "near_hit")
         self.assertEqual(r["price_status"], "proposed_not_accepted")
 
-    def test_no_unsubstantiated_offer(self):
-        self.assertEqual(analyze(prop(), scenario(price=115000), CONFIG)["qualification"], "conditional")
+    def test_unconfirmed_bounded_offer_is_review_not_accepted(self):
+        r = analyze(prop(), scenario(price=115000), CONFIG)
+        self.assertEqual(r["qualification"], "negotiation_review")
+        self.assertEqual(r["price_status"], "proposed_not_accepted")
+        self.assertFalse(r["buy_ready"])
 
     def test_price_hints_not_rejection(self):
         self.assertEqual(screen(prop(asking_price=300000), CONFIG, TODAY)["status"], "candidate")
