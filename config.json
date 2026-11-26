@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v3",
+  "version": "2026-11-26.v4",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -92,5 +92,6 @@
     "Ferndale"
   ],
   "notes": "Market rates are owner planning assumptions, not operator commitments. Reserve modeled at 10% of owner rent; basis provisional. Fresh status check required on scan date. Price ceilings and cash-flow targets are not hard discovery exclusions. Eastpointe rate is an unverified extrapolation. $100 monthly near-target tolerance is provisional and configurable, not a changed investment hurdle.",
-  "near_target_cash_flow_tolerance": 100
+  "near_target_cash_flow_tolerance": 100,
+  "shortlist_limit": 5
 }
