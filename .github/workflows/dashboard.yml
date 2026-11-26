@@ -1,0 +1,30 @@
+name: Dashboard acceptance
+on:
+  push:
+    branches: [main, 'feature/**']
+    paths: ['dashboard/**', '.github/workflows/dashboard.yml']
+  pull_request:
+    paths: ['dashboard/**', '.github/workflows/dashboard.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dashboard:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apps Script backend and frontend syntax
+        run: node --test dashboard/tests/dashboard.test.cjs
+      - name: Browser interaction and responsive acceptance
+        run: |
+          npm install --no-save --no-package-lock playwright@1.51.1
+          npx playwright install --with-deps chromium
+          node dashboard/tests/browser-smoke.cjs
+      - name: Store synthetic desktop and mobile previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-previews
+          path: dashboard/previews/*.png

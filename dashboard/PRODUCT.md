@@ -1,0 +1,3 @@
+# Product brief — Farhaven acquisition desk
+
+Mode: Operate (Impeccable product design). One owner reviewing deals daily. First answer: where should I spend my acquisition time? Second: what does the sheet actually support? Third: record my own decision without disturbing the scout. The canonical master workbook is the only datastore. Avoid public data exports, external fonts, new databases, artificial trends, duplicate ranking engines and speculative “live” labels. All status changes are owner-only; financing is read-only. Existing Best order is authoritative, including its historical replay warning. Unknown status is not an available listing. Keep the current scout in shadow mode.
