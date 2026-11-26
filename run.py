@@ -21,6 +21,7 @@ from reconcile_sources import reconcile
 from recheck_backlog import recheck_queue
 from audit_trail import calculation_record
 from funding_research import funding_research
+from layout_tasks import layout_tasks
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
@@ -55,13 +56,6 @@ def run(payload, config, as_of, rehab_catalog=None):
         row["calculation_records"] = [calculation_record(p,s,r,config,rehab_catalog,as_of) for s,r in zip(inputs,row["scenarios"])]
         for r,record in zip(row["scenarios"],row["calculation_records"]):
             r["calculation_id"]=record["calculation_id"]
-        row["layout_scenarios"] = []
-        for proposal in p.get("layout_proposals", []):
-            index = proposal.get("baseline_scenario_index")
-            if type(index) is not int or not 0 <= index < len(inputs):
-                row["layout_scenarios"].append({"status":"needs_evidence", "reason":"baseline_scenario_index_required"})
-            else:
-                row["layout_scenarios"].append(evaluate_conversion(p, inputs[index], proposal, config))
         if not inputs:
             row["underwriting_status"] = "missing_cost_or_financing_inputs"
             proxy = screening_inputs(p, config)
@@ -74,6 +68,13 @@ def run(payload, config, as_of, rehab_catalog=None):
                 for r,record in zip(row["screening_scenarios"],row["calculation_records"]):
                     r["calculation_id"]=record["calculation_id"]
                 preview_rows.append({**row,"scenarios":row["screening_scenarios"]})
+        row["layout_scenarios"] = []
+        for proposal in p.get("layout_proposals", []):
+            index = proposal.get("baseline_scenario_index")
+            if type(index) is not int or not 0 <= index < len(inputs):
+                row["layout_scenarios"].append({"status":"needs_evidence", "reason":"baseline_scenario_index_required"})
+            else:
+                row["layout_scenarios"].append(evaluate_conversion(p, inputs[index], proposal, config))
         row["refinance_scenarios"] = [refinance(x.get("acquisition",{}),x.get("exit_terms",{}),config) for x in p.get("refinance_scenarios",[])]
         row["improvement_scenarios"] = optimize(p, inputs, row, config)
         row["capacity_research"] = capacity_review(p, inputs, row, config)
@@ -92,6 +93,14 @@ def run(payload, config, as_of, rehab_catalog=None):
             "screening_candidate_count":len(preview_rows),
             "qualification_counts":dict(Counter(s["qualification"] for r in rows for s in r["scenarios"])),
             "shortlist":shortlist(rows, config), "rows":rows}
+    result["layout_research_queue"] = layout_tasks(rows, result["shortlist"]+result["screening_shortlist"],config)
+    for task in result["layout_research_queue"]:
+        for row in rows:
+            if (row["property"]["address"],row["property"]["city"],row["property"]["zip"]) == (task["address"],task["city"],task["zip"]):
+                row["layout_task"] = task
+        for pick in result["shortlist"]+result["screening_shortlist"]:
+            if (pick["address"],pick["city"],pick["zip"]) == (task["address"],task["city"],task["zip"]):
+                pick["next_action"] += "; "+task["next_action"]
     if "watchlist_snapshot" in payload and "scanned_at" in payload:
         result["watchlist_preview"] = sheet_preview(result,config,payload["watchlist_snapshot"],payload["scanned_at"])
         if "listing_status" in payload["watchlist_snapshot"]:
