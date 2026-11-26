@@ -38,11 +38,11 @@ def shortlist(rows, config):
         scenarios = row["scenarios"]
         # Actual-price hits first. Documented near-hits second. Unsubstantiated
         # discounts stay visible in scenario details but do not make the shortlist.
-        eligible = [s for s in scenarios if s["qualification"] in {"qualified", "near_hit"}]
+        eligible = [s for s in scenarios if s["qualification"] in {"qualified", "near_hit", "near_target"}]
         if not eligible:
             continue
         def preference(s):
-            return (s["qualification"] == "qualified",
+            return ({"qualified":2, "near_hit":1, "near_target":0}[s["qualification"]],
                     s["cash_on_cash"] >= config["preferred_cash_on_cash"],
                     s["rehab"] <= config["preferred_rehab_max"],
                     s["net_monthly_cash_flow"], -s["cash_invested"])
