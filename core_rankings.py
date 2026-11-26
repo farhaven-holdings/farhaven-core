@@ -1,6 +1,7 @@
 """Complete deterministic screening ledger; shortlist is a view, never the dataset."""
 from filter_deals import property_key
 from publication import arithmetic_ok
+from execution_risk import assess, stress, risk_sort
 
 def candidate_ledger(rows,config):
     ledger=[]
@@ -26,7 +27,11 @@ def candidate_ledger(rows,config):
             stage="near_target"
         else:
             stage="below_targets"
-        ledger.append({"key":property_key(p),"address":p.get("address"),"city":p.get("city"),"zip":p.get("zip"),
+        risk=row.get("execution_risk") or assess(p,config)
+        if row["status"]=="candidate" and risk["promotion_blockers"]:
+            stage="execution_risk_review"
+        ledger.append({"execution_risk":risk,"sensitivity":stress(best,config,risk) if best else {},
+                       "key":property_key(p),"address":p.get("address"),"city":p.get("city"),"zip":p.get("zip"),
                        "listing_url":p.get("listing_url"),"asking_price":p.get("asking_price"),
                        "bedrooms":p.get("bedrooms"),"bathrooms":p.get("bathrooms"),"square_feet":p.get("square_feet"),
                        "checked_on":p.get("checked_on"),"source_url":p.get("source_url"),"owner_status":p.get("owner_status","New"),
@@ -36,10 +41,12 @@ def candidate_ledger(rows,config):
                        "monthly_cf":round(max(0,config["min_monthly_cash_flow"]-best["net_monthly_cash_flow"]),2),
                        "coc":round(max(0,config["min_cash_on_cash"]-best["cash_on_cash"]),6)},
                        "publication_allowed":False})
-    order={"qualifies_at_ask":0,"negotiation_review":1,"financing_research":2,"near_target":3,"below_targets":4,"needs_inputs":5}
+    order={"qualifies_at_ask":0,"negotiation_review":1,"financing_research":2,"near_target":3,"execution_risk_review":5,"below_targets":4,"needs_inputs":6}
     def rank(x):
         s=x["best_scenario"]
-        return (order.get(x["stage"],6),-strength(s) if s else 0,x["key"] or "")
+        risk=x["execution_risk"]; downside=x["sensitivity"]
+        return (order.get(x["stage"],7),-(risk["condition"]=="light"),-bool(downside.get("downside_passes")),
+                -strength(s) if s else 0,-downside.get("combined_downside_coc",-1),x["key"] or "")
     ledger.sort(key=rank)
     for i,x in enumerate(ledger,1): x["rank"]=i
     return ledger

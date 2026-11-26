@@ -1,0 +1,97 @@
+"""Evidence-aware screening; estimates are sensitivities, never contractor bids."""
+import re
+from filter_deals import number
+
+# These phrases are conservative review triggers, not a diagnosis of condition.
+MAJOR = r"\b(?:gutted|gut rehab|full gut|down to (?:the )?studs|to the studs|reconstruction|fire damage[sd]?|major structural|structural damage|needs (?:a )?(?:complete|total|full|extensive|major) (?:rehab|renovation|renovations|rehabilitation)|complete rehab|major rehab|uninhabitable|unlivable|redevelopment)\b"
+MODERATE = r"\b(?:fixer.upper|needs (?:work|repairs|updating|tlc|renovation|renovations)|handyman special|rehab opportunity|investment opportunity|as.is)\b"
+LIGHT = r"\b(?:turnkey|turn.key|move.in ready|rent.ready|fully renovated|newly renovated)\b"
+AUCTION = r"\b(?:auction|cash.only|cash buyers only|no inspection contingenc\w*|no inspection allowed|no financing)\b"
+BASEMENT = r"\b(?:(?P<a>\d+|one|two|three|four)\s+(?:additional\s+)?(?:basement|below.grade|lower.level)\s+bedrooms?|(?P<b>\d+|one|two|three|four)\s+(?:additional\s+)?bedrooms?\s+(?:in|on)\s+(?:the\s+)?(?:finished\s+)?(?:basement|lower level))\b"
+BASEMENT_UNCOUNTED = r"\b(?:basement|below.grade|lower.level)\s+bedrooms?\b|\bbedrooms?\s+(?:in|on)\s+(?:the\s+)?(?:finished\s+)?(?:basement|lower level)\b"
+WORDS = {"one":1,"two":2,"three":3,"four":4}
+
+def assess(p, config):
+    description = " ".join(str(p.get(k) or "") for k in ("description","listing_type","condition_notes"))
+    description = description.casefold()
+    # Explicit completed rehab is not proof of unfinished construction.
+    major = bool(re.search(MAJOR, description))
+    moderate = bool(re.search(MODERATE, description))
+    light = bool(re.search(LIGHT, description))
+    auction = bool(re.search(AUCTION, description))
+    match = re.search(BASEMENT, description)
+    suspect = None
+    if match:
+        value = match.group("a") or match.group("b")
+        suspect = WORDS.get(value, int(value) if value.isdigit() else None)
+    basement = bool(match or re.search(BASEMENT_UNCOUNTED, description))
+    legal = type(p.get("legal_paying_beds")) is int and bool(p.get("legal_capacity_source"))
+    listed = p.get("bedrooms")
+    estimated = p.get("estimated_paying_beds")
+    if estimated is None:
+        estimated = listed
+    if basement and not legal and suspect and type(listed) is int:
+        estimated = max(0, min(estimated if type(estimated) is int else listed, listed-suspect))
+    condition = "major" if major else "moderate" if moderate else "light" if light else "unknown"
+    profile = config["preliminary_screen"]
+    anchor = profile["rehab"]
+    area = p.get("square_feet")
+    # Size affects the scenario; an absent area cannot imply a tiny house.
+    scale = max(1.0, area / 1800) if number(area) and area > 0 else 1.0
+    multiples = profile["condition_sensitivity_multipliers"][condition]
+    low, base, high = [round(anchor * scale * x / 100) * 100 for x in multiples]
+    blockers = []
+    if major:
+        blockers.append("major_rehab_scope_and_funding_review")
+    if auction:
+        blockers.append("auction_or_restricted_funding_review")
+    if basement and not legal:
+        blockers.append("basement_bedroom_legal_capacity_review")
+    if p.get("condition_evidence_conflict"):
+        blockers.append("conflicting_condition_evidence")
+    return {"condition":condition,"auction_or_restricted":auction,
+            "suspect_bedrooms":suspect,"estimated_paying_beds":estimated,
+            "promotion_blockers":blockers,"rehab_low":low,"rehab_base":base,"rehab_high":high,
+            "source":p.get("condition_source") or p.get("listing_url") or p.get("source_url"),
+            "description_available":bool(p.get("description") or p.get("condition_notes")),
+            "basis":"Configured planning sensitivities; not a quote or complete scope. Unknown condition remains unknown."}
+
+def stress(s, config, risk=None):
+    """Stress a computed scenario without changing base capacity or rent."""
+    if not number(s.get("cash_invested")) or not s["cash_invested"] or "net_monthly_cash_flow" not in s:
+        return {}
+    cf, cash = s["net_monthly_cash_flow"], s["cash_invested"]
+    rehab = s["rehab"]
+    threshold = config["min_cash_on_cash"]
+    cap = cf*12/threshold-(cash-rehab)
+    cap = max(0,cap) if cf>=config["min_monthly_cash_flow"] else None
+    high = max(rehab, (risk or {}).get("rehab_high",rehab))
+    stress_cash = cash+high-rehab
+    # A fixed master lease is not reduced merely because one resident leaves.
+    occupants = s.get("paying_residents")
+    variable = s.get("rent_basis") != "fixed_owner_rent" and type(occupants) is int and occupants>0
+    resident_loss = s["owner_rent"]/occupants if variable else 0
+    # Lower rent also lowers the percentage maintenance/CapEx reserve.
+    reduced = cf-resident_loss*(1-config["reserve_rate"])
+    return {"max_rehab_at_targets":round(cap,2) if cap is not None else None,
+            "high_rehab":high,"high_rehab_cash":round(stress_cash,2),
+            "high_rehab_coc":round(cf*12/stress_cash,6),
+            "one_fewer_resident_rent":round(s["owner_rent"]-resident_loss,2) if variable else None,
+            "one_fewer_resident_cf":round(reduced,2) if variable else None,
+            "one_fewer_resident_coc":round(reduced*12/cash,6) if variable else None,
+            "combined_downside_cf":round(reduced,2),
+            "combined_downside_coc":round(reduced*12/stress_cash,6),
+            "downside_passes":reduced>=config["min_monthly_cash_flow"] and reduced*12/stress_cash>=threshold,
+            "note":"One fewer paying resident is a sensitivity, not a caretaker assumption. Fixed owner rent stays unchanged."}
+
+def risk_sort(row, config, scenario):
+    """Prefer defensible condition and downside survival; no invented probabilities."""
+    risk = row.get("execution_risk") or assess(row["property"], config)
+    downside = stress(scenario,config,risk)
+    return (not risk["promotion_blockers"],risk["condition"]=="light",
+            downside.get("downside_passes",False),
+            downside.get("combined_downside_coc",-1))
+
+def promotion_blockers(row, config):
+    # Recompute rather than trust a user-editable result or a cached risk label.
+    return assess(row["property"],config)["promotion_blockers"]

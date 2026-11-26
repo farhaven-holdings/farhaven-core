@@ -31,6 +31,10 @@ def normalize_search(payload, checked_on, active_filter=False):
                            "checked_on":checked_on.isoformat(),
                            "status":"active" if active_filter is True else "unknown",
                            "source":"Zillow connector search","source_url":url,"listing_url":url,
+                           "description":r.get("description") if isinstance(r.get("description"),str) else None,
+                           "listing_type":r.get("listingType") or r.get("listingSubType"),
+                           "days_on_market":r.get("daysOnMarket"),
+                           "condition_source":url,
                            "availability_requires_verification":True})
     return {"properties":properties,"skipped":skipped,
             "coverage":"returned connector results only, not complete market coverage",

@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v12",
+  "version": "2026-11-26.v13",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -116,7 +116,29 @@
     "minimum_loan": 75000,
     "annual_interest_rate": 0.075,
     "loan_term_years": 30,
-    "basis": "Illustrative screening only, not actual quotes: 80% LTV, 7.5%, 30 years, 3% closing, $75k lender minimum; $10k rehab and $2k holding are provisional. Local tax and insurance estimates from expense_model. No additional known owner costs assumed; verify utilities, fees, furnishing, operator terms, coverage and assessments. Tax market-value proxy held fixed across negotiation."
+    "basis": "Illustrative screening only, not actual quotes: 80% LTV, 7.5%, 30 years, 3% closing, $75k lender minimum; Rehab is a condition/size planning sensitivity, not a bid; $2k holding is provisional. Unknown condition retains an explicitly uncertain baseline. Local tax and insurance estimates from expense_model. No additional known owner costs assumed; verify utilities, fees, furnishing, operator terms, coverage and assessments. Tax market-value proxy held fixed across negotiation.",
+    "condition_sensitivity_multipliers": {
+      "unknown": [
+        0.6,
+        1,
+        2.5
+      ],
+      "light": [
+        0.4,
+        0.8,
+        1.5
+      ],
+      "moderate": [
+        1.5,
+        2.5,
+        4
+      ],
+      "major": [
+        3,
+        6,
+        10
+      ]
+    }
   },
   "sober_living_review_zips": [
     "48221",

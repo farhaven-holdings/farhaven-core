@@ -1,6 +1,7 @@
 """Explicit, provisional screening profile for listings lacking actual costs."""
 from filter_deals import number, market_for
 from expense_model import estimate_expenses
+from execution_risk import assess
 
 def screening_inputs(p, config):
     profile = config.get("preliminary_screen")
@@ -20,8 +21,9 @@ def screening_inputs(p, config):
         return None
     # Ask-based tax and closing proxy are held constant across discount cases.
     # No assumption of an assessed-value reduction merely from negotiating price.
+    risk = assess(p, config)
     costs = {
-        "rehab":profile["rehab"],
+        "rehab":risk["rehab_base"],
         "cash_closing_costs":round(ask*profile["closing_fraction"],2),
         "holding_costs":profile["holding_costs"],
         "other_upfront":profile["other_upfront"],
@@ -38,4 +40,5 @@ def screening_inputs(p, config):
         "closing_costs":round(ask*profile["closing_fraction"],2),
     }]
     return {**p,"cost_estimates":costs,"financing_options":financing,
-            "expense_estimate":expenses,"screening_assumptions":profile["basis"]}
+            "expense_estimate":expenses,"screening_assumptions":profile["basis"],
+            "execution_risk":risk}

@@ -30,6 +30,7 @@ def normalize(record, checked_on):
             "status":status, "provider_status":raw, "checked_on":checked_on.isoformat(),
             "last_seen":seen, "provider_last_seen_age_days":age,
             "availability_requires_verification":True,
+            "description":record.get("description") if isinstance(record.get("description"),str) else None,
             "listing_type":record.get("listingType"),
             "hoa":record.get("hoa"), "days_on_market":record.get("daysOnMarket"),
             "source_url":BASE + "/" + quote(identifier, safe="") if isinstance(identifier,str) and identifier else None,

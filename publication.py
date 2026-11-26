@@ -8,6 +8,7 @@ from math import expm1, log1p, isfinite
 from urllib.parse import urlparse
 from filter_deals import number, property_key
 from scenarios import shortlist
+from execution_risk import promotion_blockers
 
 ARCHIVE={"sold","off_market","withdrawn","expired"}
 PASS={"pass","closed","owned"}
@@ -126,6 +127,13 @@ def plan(result,config,scanned_at,owner_status_by_key=None):
         if not https(p.get("listing_url")) or not number(evidence.get("price")) or not number(p.get("asking_price")) or abs(p["asking_price"]-evidence["price"])>1:
             quarantine.append({"key":key,"reason":"current_price_or_direct_link_not_verified"})
             continue
+        blockers=promotion_blockers(row,config)
+        if blockers:
+            quarantine.append({"key":key,"reason":"execution_risk_review","blockers":blockers})
+            continue
+        if not row.get("scenarios") and row.get("execution_risk",{}).get("condition","unknown")=="unknown":
+            quarantine.append({"key":key,"reason":"unknown_condition_and_heuristic_rehab"})
+            continue
         cases=row.get("scenarios") or row.get("screening_scenarios") or []
         cases=[s for s in cases if arithmetic_ok(s,config) and 0<=p["asking_price"]-s["price"]<=config["near_hit_max_discount"]]
         eligible=[s for s in cases if s.get("qualification") in {"qualified","near_hit","negotiation_review","near_target"}
@@ -143,6 +151,7 @@ def plan(result,config,scanned_at,owner_status_by_key=None):
                            "confidence":"PRELIMINARY — verify actual costs, rent, occupancy and funding",
                            "status_evidence":evidence,"buy_ready":False})
     candidates.sort(key=lambda x:(x["scenario"]["financial_thresholds_met"],
+                                  x["execution_risk"]["condition"]=="light",x["sensitivity"].get("downside_passes",False),
                                   -x["scenario"]["discount_required"],
                                   x["scenario"]["net_monthly_cash_flow"],
                                   x["scenario"]["cash_on_cash"]),reverse=True)

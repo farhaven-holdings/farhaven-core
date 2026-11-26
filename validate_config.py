@@ -57,6 +57,10 @@ def validate_config(c):
         require(type(layout.get(key)) is int and layout[key]>0,f"Invalid layout {key}")
     if c.get("preliminary_screen"):
         p=c["preliminary_screen"]
+        profiles=p.get("condition_sensitivity_multipliers",{})
+        require(set(profiles)=={"unknown","light","moderate","major"},"Missing condition sensitivities")
+        require(all(isinstance(v,list) and len(v)==3 and all(number(x) and x>0 for x in v) and v==sorted(v) for v in profiles.values()),"Invalid condition sensitivities")
+        require(profiles["major"][0]>profiles["unknown"][1],"Major rehab stress floor must exceed unknown base")
         for key in ("minimum_price_for_model","rehab","closing_fraction","holding_costs","other_upfront","other_monthly_costs","ltv","minimum_loan","annual_interest_rate","loan_term_years"):
             require(number(p.get(key)),f"Invalid preliminary {key}")
         require(0 < p["ltv"] <= 1 and p["loan_term_years"]>0 and p["annual_interest_rate"]<1 and bool(p.get("basis")),"Invalid preliminary funding or provenance")

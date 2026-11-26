@@ -22,6 +22,7 @@ from recheck_backlog import recheck_queue
 from audit_trail import calculation_record
 from funding_research import funding_research
 from core_rankings import candidate_ledger, coverage_report
+from execution_risk import assess, stress
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
@@ -44,6 +45,26 @@ def run(payload, config, as_of, rehab_catalog=None):
         if row["status"] != "candidate":
             row["scenarios"] = []
             continue
+        risk = assess(p,config)
+        row["execution_risk"] = risk
+        if "basement_bedroom_legal_capacity_review" in risk["promotion_blockers"]:
+            # Listed basement rooms are not verified rentable rooms. Preserve listing facts.
+            p = {**p,"legal_paying_beds":None,"estimated_paying_beds":risk["estimated_paying_beds"]}
+            row["property"] = p
+        # Complete supplied scope can improve the core even with auxiliary work disabled.
+        if not p.get("scenarios") and not p.get("cost_estimates") and p.get("rent_ready_scope_complete") is True and p.get("rehab_scope") and "rehab_contingency_rate" in p:
+            try:
+                priced = estimate_rehab(p["rehab_scope"],rehab_catalog,p["rehab_contingency_rate"])
+                if priced["status"]=="preliminary":
+                    proxy = screening_inputs(p,config)
+                    if proxy:
+                        budget = round((priced["total_low"]+priced["total_high"])/2,2)
+                        row["scoped_rehab_estimate"] = priced
+                        p = {**p,"cost_estimates":{**proxy["cost_estimates"],"rehab":budget},
+                             "financing_options":proxy["financing_options"]}
+                        row["property"] = p
+            except (ValueError,TypeError,KeyError) as exc:
+                row["scope_error"] = str(exc)
         inputs = p.get("scenarios") or generate(p, config)
         row["scenarios"] = [analyze(p, s, config) for s in inputs]
         row["calculation_records"] = [calculation_record(p,s,r,config,rehab_catalog,as_of) for s,r in zip(inputs,row["scenarios"])]
@@ -61,6 +82,8 @@ def run(payload, config, as_of, rehab_catalog=None):
                 for r,record in zip(row["screening_scenarios"],row["calculation_records"]):
                     r["calculation_id"]=record["calculation_id"]
                 preview_rows.append({**row,"scenarios":row["screening_scenarios"]})
+        # Sensitivities are calculated separately from signed calculation records.
+        row["sensitivity_by_calculation"] = {r["calculation_id"]:stress(r,config,risk) for r in (row.get("scenarios") or row.get("screening_scenarios") or []) if "calculation_id" in r}
         row["funding_research"] = funding_research(p, inputs, row, config)
         row["_research_inputs"] = inputs
     # Core ledger is complete before any optional visual or design work.

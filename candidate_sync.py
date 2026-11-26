@@ -56,13 +56,20 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
         owner=x["owner_status"] if x["owner_status"] in {"New","Interested","Investigating","Offer Sent","Under Contract","Hold","Pass","Closed","Owned"} else "New"
         next_move="Core rank "+str(x["rank"])+" | "+x["stage"].replace("_"," ")+" | "+x["discovery_reason"]
         best=x["best_scenario"];base=x["asking_price_scenario"]
+        risk=x.get("execution_risk",{})
+        if risk.get("promotion_blockers"):
+            next_move+=" | "+", ".join(risk["promotion_blockers"])
+        if risk:
+            next_move+=f' | {risk["condition"]} condition; rehab sensitivity ${risk["rehab_low"]:,.0f}-${risk["rehab_high"]:,.0f} (not bids)'
+        if x.get("sensitivity",{}).get("max_rehab_at_targets") is not None:
+            next_move+=f' | Max rehab at targets ${x["sensitivity"]["max_rehab_at_targets"]:,.0f}'
         if best:
             next_move+=f' | Tested price ${best["price"]:,.0f}; net ${best["net_monthly_cash_flow"]:,.0f}/mo; CoC {best["cash_on_cash"]:.1%}'
         if x.get("funding_research"):
             alt=x["funding_research"]["conditional_alternative"]["illustrative_scenario"]
             next_move+=f' | Unverified smaller-loan sensitivity ${alt["net_monthly_cash_flow"]:,.0f}/mo; {alt["cash_on_cash"]:.1%}'
         d={1:pid,2:p["address"],3:p["city"],4:p["city"],5:p["zip"],12:availability,
-           13:"REVIEW",39:"PRELIMINARY — source and underwriting verification pending",
+           13:"REVIEW",39:"PRELIMINARY — "+str(risk.get("condition","unknown"))+" condition; source, rent and underwriting verification pending",
            40:result["as_of"],42:next_move,50:"REVIEW - "+x["stage"],61:"Not reviewed",62:"Heuristic only",70:owner}
         if evidence and not error:d[41]=evidence["checked_at"]
         if https(x.get("listing_url")):d[43]=x["listing_url"]
