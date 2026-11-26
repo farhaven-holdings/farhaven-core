@@ -4,6 +4,7 @@ from filter_deals import number
 
 # These phrases are conservative review triggers, not a diagnosis of condition.
 MAJOR = r"\b(?:gutted|gut rehab|full gut|down to (?:the )?studs|to the studs|reconstruction|fire damage[sd]?|major structural|structural damage|needs (?:a )?(?:complete|total|full|extensive|major) (?:rehab|renovation|renovations|rehabilitation)|complete rehab|major rehab|uninhabitable|unlivable|redevelopment)\b"
+FULL_GUT = r"\b(?:gutted|gut rehab|full gut|down to (?:the )?studs|to the studs|complete reconstruction|full reconstruction|needs (?:a )?(?:complete|total|full) (?:rehab|renovation|renovations|rehabilitation))\b"
 MODERATE = r"\b(?:fixer.upper|needs (?:work|repairs|updating|tlc|renovation|renovations)|handyman special|rehab opportunity|sweat equity|investor special)\b"
 LIGHT = r"\b(?:turnkey|turn.key|move.in ready|rent.ready|fully renovated|newly renovated|beautifully renovated|recently renovated)\b"
 AUCTION = r"\b(?:auction|cash.only|cash buyers only|no inspection contingenc\w*|no inspection allowed|no financing|cash or hard money preferred|quit.claims? deed|buyer.s premium|no inspection or financing contingenc\w*)\b"
@@ -15,7 +16,8 @@ def assess(p, config):
     description = " ".join(str(p.get(k) or "") for k in ("description","listing_type","condition_notes"))
     description = description.casefold()
     # Explicit completed rehab is not proof of unfinished construction.
-    major = bool(re.search(MAJOR, description))
+    full_gut = bool(re.search(FULL_GUT, description)) or p.get("full_gut_required") is True
+    major = full_gut or bool(re.search(MAJOR, description))
     moderate = bool(re.search(MODERATE, description))
     light = bool(re.search(LIGHT, description))
     terms = p.get("listing_terms")
@@ -45,6 +47,8 @@ def assess(p, config):
     multiples = profile["condition_sensitivity_multipliers"][condition]
     low, base, high = [round(anchor * scale * x / 100) * 100 for x in multiples]
     blockers = []
+    if full_gut:
+        blockers.append("full_gut_owner_hard_pass")
     if major:
         blockers.append("major_rehab_scope_and_funding_review")
     if auction:
@@ -55,7 +59,7 @@ def assess(p, config):
         blockers.append("multifamily_legal_capacity_and_operator_layout_review")
     if p.get("condition_evidence_conflict"):
         blockers.append("conflicting_condition_evidence")
-    return {"condition":condition,"auction_or_restricted":auction,
+    return {"condition":condition,"full_gut":full_gut,"disposition":"PASS_FULL_GUT" if full_gut else "REVIEW","auction_or_restricted":auction,
             "suspect_bedrooms":suspect,"estimated_paying_beds":estimated,
             "promotion_blockers":blockers,"rehab_low":low,"rehab_base":base,"rehab_high":high,
             "source":p.get("condition_source") or p.get("listing_url") or p.get("source_url"),
@@ -89,6 +93,27 @@ def stress(s, config, risk=None):
             "combined_downside_coc":round(reduced*12/stress_cash,6),
             "downside_passes":reduced>=config["min_monthly_cash_flow"] and reduced*12/stress_cash>=threshold,
             "note":"One fewer paying resident is a sensitivity, not a caretaker assumption. Fixed owner rent stays unchanged."}
+
+def rehab_tier(risk, scenario, config):
+    """0 minimal, 1 cosmetic, 2 moderate, 3 unknown, 4 heavy, 5 prohibited."""
+    if risk.get("full_gut") or risk.get("promotion_blockers"):
+        return 5
+    p=config["execution_preference"]
+    rehab=scenario["rehab"]
+    if risk.get("condition")=="unknown":
+        return 4 if rehab>p["moderate_rehab_max"] else p["unknown_condition_tier"]
+    if risk.get("condition")=="major" or rehab>p["moderate_rehab_max"]:
+        return 4
+    if risk.get("condition")=="moderate":
+        return 2
+    return 0 if rehab<=p["minimal_rehab_max"] else 1 if rehab<=p["cosmetic_rehab_max"] else 2
+
+def preference_key(s,risk,config):
+    """Financial hurdle first; then prefer smaller rehab and less execution friction."""
+    return (bool(s.get("financial_thresholds_met")), -rehab_tier(risk,s,config),
+            s.get("discount_required",0)==0, bool(stress(s,config,risk).get("downside_passes")),
+            min(s["net_monthly_cash_flow"]/config["min_monthly_cash_flow"],s["cash_on_cash"]/config["min_cash_on_cash"]),
+            s["net_monthly_cash_flow"],s["cash_on_cash"],-s["cash_invested"],-s["rehab"])
 
 def risk_sort(row, config, scenario):
     """Prefer defensible condition and downside survival; no invented probabilities."""

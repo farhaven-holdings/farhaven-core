@@ -1,6 +1,6 @@
 """Generate transparent cash and supplied lender scenarios; no guessed expenses."""
 from filter_deals import number
-from execution_risk import assess, stress, promotion_blockers
+from execution_risk import assess, stress, promotion_blockers, preference_key, rehab_tier
 
 def generate(property_data, config):
     costs = property_data.get("cost_estimates")
@@ -57,7 +57,7 @@ def shortlist(rows, config):
         preferred_cases = [s for s in passing if s["cash_on_cash"] >= config["preferred_cash_on_cash"]]
         preferred = min(preferred_cases, key=lambda s: s["discount_required"]) if preferred_cases else None
         risk=row.get("execution_risk") or assess(row["property"],config)
-        picks.append({"execution_risk":risk,"sensitivity":stress(best,config,risk),"address":row["property"]["address"],
+        picks.append({"execution_risk":risk,"rehab_tier":rehab_tier(risk,best,config),"sensitivity":stress(best,config,risk),"address":row["property"]["address"],
                       "city":row["property"]["city"], "zip":row["property"]["zip"],
                       "source_url":row["property"]["source_url"],
                       "listing_url":row["property"].get("listing_url"),
@@ -69,5 +69,4 @@ def shortlist(rows, config):
                       "highest_tested_qualifying_price":target["price"] if target else None,
                       "preferred_return_scenario":preferred,
                       "next_action":"verify seller flexibility and assumptions" if best["discount_required"] else "verify underwriting assumptions"})
-    return sorted(picks, key=lambda p: (preference(p["scenario"])[0], p["execution_risk"]["condition"]=="light",
-                  p["sensitivity"].get("downside_passes",False), *preference(p["scenario"])[1:]), reverse=True)[:config["shortlist_limit"]]
+    return sorted(picks, key=lambda p: preference_key(p["scenario"],p["execution_risk"],config), reverse=True)[:config["shortlist_limit"]]

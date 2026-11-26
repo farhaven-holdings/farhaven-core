@@ -168,7 +168,7 @@ def analyze(p, scanned_at):
     risk = p.get("execution_risk")
     if not isinstance(risk,dict) or risk.get("condition") not in {"light","moderate","major","unknown"} or not isinstance(risk.get("promotion_blockers"),list):
         errors.append("missing structured execution-risk assessment")
-    elif risk["promotion_blockers"] or risk["condition"] in {"major","unknown"}:
+    elif risk.get("full_gut") is True or risk.get("disposition")=="PASS_FULL_GUT" or risk["promotion_blockers"] or risk["condition"] in {"major","unknown"}:
         errors.append("unresolved condition or execution risk; review only")
     f = p.get("financials")
     if not isinstance(f, dict):
@@ -234,6 +234,7 @@ def analyze(p, scanned_at):
                   "listing_status": latest["status"], "status_checked_at": latest["checked"].isoformat(),
                   "source_check":latest["checked"].isoformat(),"status_source":latest["url"],"ask_price":ask,
                   "cash_needed":round(cash,2),"net_monthly":round(net,2),"coc":round(coc,4),
+                  "rehab_budget":rehab,"condition":risk.get("condition") if isinstance(risk,dict) else None,"discount_required":max(0,(ask or price)-price),
                   "strategy":f.get("strategy") or "unspecified",
                   "checks":{"active":True,"ask_matches_newest_live_price":True,
                             "financing_above_lender_minimum":True,"offer_executable":bool(scenario_executable),
@@ -276,8 +277,16 @@ def validate(doc):
     # Duplicate IDs are ambiguous globally: suppress all publishing rather than select arbitrarily.
     approved=not fatal
     publish=[r for r in results if r["decision"]=="SHORTLIST"] if approved else []
+    def rehab_order(x):
+        rehab=x["rehab_budget"]
+        if x.get("condition")=="major" or rehab>20000:return 4
+        if x.get("condition")=="unknown":return 3
+        if x.get("condition")=="moderate" or rehab>10000:return 2
+        return 0 if rehab<=5000 else 1
     publish.sort(key=lambda x:(x.get("net_monthly",0)>=1000 and x.get("coc",0)>=.30,
-                                x.get("high_confidence",False),x.get("net_monthly",0),x.get("coc",0)),reverse=True)
+                                -rehab_order(x),x["discount_required"]==0,
+                                min(x["net_monthly"]/1000,x["coc"]/.30),
+                                x["net_monthly"],x["coc"],-x["cash_needed"],-x["rehab_budget"]),reverse=True)
     eligible=[r for r in publish if r.get("email_eligible")]
     return {"approved":approved,"scan_complete":not blockers and not fatal,
             "publish_best":publish[:5],"publish_email":eligible[:5],

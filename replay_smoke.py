@@ -27,12 +27,15 @@ def replay():
                     "old_rehab":old[x["address"]]["rehab"],"new_rehab":s.get("rehab"),
                     "old_rent":old[x["address"]]["owner_rent"],"new_rent":s.get("owner_rent"),
                     "cash":s.get("cash_invested"),"cf":s.get("net_monthly_cash_flow"),"coc":s.get("cash_on_cash"),
+                    "disposition":x["disposition"],"rehab_tier":x["rehab_tier"],"id":old[x["address"]]["id"],
                     "downside":stress(s,config,r) if s else {}})
-    return {"historical_replay":True,"source":fixture["source"],"config":config["version"],"count":len(out),
+    preview=[x for x in out if x["stage"] in {"qualifies_at_ask","negotiation_review","near_target"} and not x["blocks"] and x["cash"] is not None][:config["shortlist_limit"]]
+    return {"test_best_preview":preview,"historical_replay":True,"source":fixture["source"],"config":config["version"],"count":len(out),
             "stages":dict(Counter(x["stage"] for x in out)),"conditions":dict(Counter(x["condition"] for x in out)),
             "validated_counts":validated["counts"],"rows":out}
 if __name__=="__main__":
     report=replay()
     print("REPLAY_SUMMARY "+json.dumps({k:v for k,v in report.items() if k!="rows"},sort_keys=True))
+    for x in report["test_best_preview"]:print("TEST_BEST_PREVIEW "+json.dumps(x,separators=(",",":")))
     for x in report["rows"]:
         print("REPLAY_ROW "+json.dumps(x,separators=(",",":")))

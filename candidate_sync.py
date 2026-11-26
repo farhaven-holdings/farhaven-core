@@ -104,7 +104,7 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
             next_move+=f' | Unverified smaller-loan sensitivity ${alt["net_monthly_cash_flow"]:,.0f}/mo; {alt["cash_on_cash"]:.1%}'
         d={1:pid,2:p["address"],3:p["city"],4:p["city"],5:p["zip"],12:availability,
            13:"REVIEW",39:"PRELIMINARY — "+str(risk.get("condition","unknown"))+" condition; source, rent and underwriting verification pending",
-           40:result["as_of"],42:next_move,50:"REVIEW - "+x["stage"],61:"Not reviewed",62:"Heuristic only",70:owner}
+           40:result["as_of"],42:next_move,50:"PASS - full gut rehab" if x.get("disposition")=="PASS_FULL_GUT" else "REVIEW - "+x["stage"],61:"Not reviewed",62:"Heuristic only",70:owner}
         if evidence and not error:d[41]=evidence["checked_at"]
         if https(x.get("listing_url")):d[43]=x["listing_url"]
         if https(x.get("source_url")):d[45]=x["source_url"]

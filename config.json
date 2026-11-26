@@ -309,5 +309,12 @@
       "townhome"
     ],
     "large_home_policy": "use highest configured tier as open-ended bedroom minimum; higher-priced exceptions require explicit property-specific evidence"
+  },
+  "execution_preference": {
+    "full_gut_policy": "hard_pass",
+    "minimal_rehab_max": 5000,
+    "cosmetic_rehab_max": 10000,
+    "moderate_rehab_max": 20000,
+    "unknown_condition_tier": 3
   }
 }

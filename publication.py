@@ -8,7 +8,7 @@ from math import expm1, log1p, isfinite
 from urllib.parse import urlparse
 from filter_deals import number, property_key
 from scenarios import shortlist
-from execution_risk import promotion_blockers
+from execution_risk import promotion_blockers, preference_key
 
 ARCHIVE={"sold","off_market","withdrawn","expired"}
 PASS={"pass","closed","owned"}
@@ -150,11 +150,7 @@ def plan(result,config,scanned_at,owner_status_by_key=None):
         candidates.append({**pick,"key":key,"owner_status":status,"publication_allowed":True,
                            "confidence":"PRELIMINARY — verify actual costs, rent, occupancy and funding",
                            "status_evidence":evidence,"buy_ready":False})
-    candidates.sort(key=lambda x:(x["scenario"]["financial_thresholds_met"],
-                                  x["execution_risk"]["condition"]=="light",x["sensitivity"].get("downside_passes",False),
-                                  -x["scenario"]["discount_required"],
-                                  x["scenario"]["net_monthly_cash_flow"],
-                                  x["scenario"]["cash_on_cash"]),reverse=True)
+    candidates.sort(key=lambda x:preference_key(x["scenario"],x["execution_risk"],config),reverse=True)
     return {"approved":True,"publish_best":candidates[:config["shortlist_limit"]],
             "archive":archive,"quarantine":quarantine,"publish_email":[],
             "note":"Dry-run plan only; actual sheet write and alert deduplication require separately verified execution."}

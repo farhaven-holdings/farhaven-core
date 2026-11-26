@@ -56,6 +56,10 @@ def validate_config(c):
     for key in ("bath_review_min_bedrooms","preferred_bathrooms","space_review_sqft_per_bed"):
         require(type(layout.get(key)) is int and layout[key]>0,f"Invalid layout {key}")
     if c.get("preliminary_screen"):
+        pref=c.get("execution_preference",{})
+        require(pref.get("full_gut_policy")=="hard_pass","Full gut owner policy must be hard pass")
+        require(all(number(pref.get(k)) for k in ("minimal_rehab_max","cosmetic_rehab_max","moderate_rehab_max")) and 0<=pref["minimal_rehab_max"]<pref["cosmetic_rehab_max"]<pref["moderate_rehab_max"],"Invalid execution preference tiers")
+        require(pref.get("unknown_condition_tier")==3,"Unknown condition cannot be preferred as turnkey")
         p=c["preliminary_screen"]
         profiles=p.get("condition_sensitivity_multipliers",{})
         require(set(profiles)=={"unknown","light","moderate","major"},"Missing condition sensitivities")
