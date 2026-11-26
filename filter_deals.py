@@ -1,0 +1,88 @@
+"""Cheap deterministic discovery. Never equate a search tier with qualification."""
+from datetime import date
+import math
+import re
+
+def number(value):
+    return type(value) in (int, float) and math.isfinite(value) and value >= 0
+
+def market_for(city, config):
+    if not isinstance(city, str):
+        return None
+    return next((m for m in config["market_groups"].values()
+                 if city.strip().casefold() in {c.casefold() for c in m["cities"]}), None)
+
+def property_key(p):
+    parts = [p.get(k) for k in ("address", "city", "state", "zip")]
+    if not all(isinstance(x, str) and x.strip() for x in parts):
+        return None
+    words = re.sub(r"[^a-z0-9 ]", " ", parts[0].casefold()).split()
+    aliases = {"street":"st", "avenue":"ave", "road":"rd", "drive":"dr",
+               "boulevard":"blvd", "court":"ct", "lane":"ln", "place":"pl"}
+    return "|".join([" ".join(aliases.get(w, w) for w in words)] +
+                    [x.strip().casefold() for x in parts[1:]])
+
+def screen(p, config, as_of):
+    def result(status, reason, tier=None):
+        return {"status":status, "reason":reason, "price_tier":tier}
+    if not property_key(p):
+        return result("review", "missing_identity")
+    if str(p.get("owner_status", "")).casefold() in {"pass", "closed", "owned"}:
+        return result("excluded", "owner_status")
+    try:
+        age = (as_of - date.fromisoformat(p["checked_on"])).days
+    except (KeyError, TypeError, ValueError):
+        return result("review", "missing_status_check")
+    if not p.get("source_url") or not 0 <= age <= config["listing_max_age_days"]:
+        return result("review", "stale_or_unverified_status")
+    if p.get("conflict"):
+        return result("review", "conflicting_listing")
+    status = str(p.get("status", "")).casefold()
+    if status in {"sold", "off_market", "withdrawn", "expired"}:
+        return result("archived", status)
+    if status in {"pending", "contingent", "under_contract"}:
+        return result("pending", status)
+    if status != "active":
+        return result("review", "availability_unverified")
+    if p["state"].strip().casefold() not in {"mi", "michigan"}:
+        return result("excluded", "outside_target_area")
+    market = market_for(p["city"], config)
+    if market is None:
+        if p["city"].casefold() in {c.casefold() for c in config["review_cities"]}:
+            return result("review", "market_rate_unverified")
+        return result("excluded", "outside_target_area")
+    beds, price = p.get("bedrooms"), p.get("asking_price")
+    if type(beds) is not int or beds < 1 or not number(price) or price == 0:
+        return result("review", "missing_beds_or_price")
+    if beds < 3:
+        return result("review", "below_preferred_bed_count")
+    def ceiling(name):
+        eligible = [int(n) for n in market[name] if int(n) <= beds]
+        return market[name][str(max(eligible))] if eligible else None
+    strong, stretch = ceiling("strong"), ceiling("stretch")
+    tier = ("strong" if strong is not None and price <= strong else
+            "stretch" if stretch is not None and price <= stretch else "outside_hint")
+    return result("candidate", "screened", tier)
+
+def filter_listings(properties, config, as_of):
+    """Deduplicate conservatively. Contradictory records require reconciliation."""
+    groups, output = {}, []
+    for p in properties:
+        key = property_key(p)
+        if key is None:
+            output.append({"property":p, **screen(p, config, as_of)})
+        else:
+            groups.setdefault(key, []).append(p)
+    for group in groups.values():
+        newest = max(group, key=lambda p: str(p.get("checked_on") or ""))
+        fields = ("status", "bedrooms", "asking_price", "legal_paying_beds")
+        conflict = any(len({str(p[k]).casefold() for p in group
+                            if p.get(k) is not None}) > 1 for k in fields)
+        if conflict or any(p.get("conflict") for p in group):
+            newest = {**newest, "conflict":True}
+        if any(str(p.get("owner_status", "")).casefold() in {"pass", "closed", "owned"}
+               for p in group):
+            newest = {**newest, "owner_status":"pass"}
+        output.append({"property":newest, "duplicate_count":len(group)-1,
+                       **screen(newest, config, as_of)})
+    return output
