@@ -61,3 +61,20 @@ test('favorite validates identity, stale state, type, schema, authorization',()=
  assert.throws(()=>f.c.setFavorite('P1',true,false),/schema changed/);
  assert.equal(f.writes.length,0);
 });
+
+test('legacy RPC registry supports both favorite operations without changing owner status',()=>{
+ const f=fake(),before=f.cells.Deals[1].slice(0,70);
+ assert.equal(f.c.setDealStatus('P1',true,false,'favorite').saved,false);
+ assert.equal(f.c.getDashboard().deals[0].saved,false);
+ assert.equal(f.c.setDealStatus('P1',false,true,'favorite').saved,true);
+ assert.equal(f.c.getDashboard().deals[0].saved,true);
+ assert.deepEqual(f.cells.Deals[1].slice(0,70),before);
+ assert.equal(f.cells['BEST OPPORTUNITIES'][4][1],'Investigating');
+ assert.deepEqual(f.writes,[['Deals',2,71,false],['Deals',2,71,true]]);
+ assert.throws(()=>f.c.setDealStatus('P1',true,false,'unexpected'),/Invalid dashboard operation/);
+ assert.throws(()=>f.c.setDealStatus('P1','Investigating','New','favorite'),/true or false/);
+ assert.throws(()=>f.c.setDealStatus('P1',false,true,'favorite'),/changed/);
+ assert.throws(()=>f.c.setDealStatus('P1',true,false),/Invalid owner status/);
+ f.setEmail('other@example.com');assert.throws(()=>f.c.setDealStatus('P1',true,false,'favorite'),/Access denied/);
+ assert.equal(f.writes.length,2);
+});

@@ -136,8 +136,13 @@ function withLock_(fn) {
   if(!lock.tryLock(15000))throw new Error('Another dashboard change is running. Try again.');
   try{return fn();}finally{lock.releaseLock();}
 }
-function setDealStatus(id,expected,next) {
+function setDealStatus(id,expected,next,operation) {
   requireOwner_();
+  // Reuse the original public RPC name: an existing /exec iframe can retain an older
+  // google.script.run function registry after a versioned deployment is updated.
+  // Favorite mutations explicitly select the separate boolean-only, BS-only path.
+  if(operation==='favorite')return setFavorite(id,expected,next);
+  if(operation!==undefined&&operation!=='status')throw new Error('Invalid dashboard operation.');
   if(!OWNER_STATES.includes(next))throw new Error('Invalid owner status.');
   return withLock_(function(){
     const c=context_(),entry=entry_(c,id),current=currentStatus_(c,id);
@@ -285,7 +290,7 @@ const getDeal=id=>state.data&&state.data.deals.find(d=>d.id===id);
 const best=()=>state.data?state.data.bestIds.map(getDeal).filter(d=>d&&!d.archived):[];
 const groups=()=>({best:best(),pipeline:state.data.deals.filter(d=>!d.archived),saved:state.data.deals.filter(d=>saved(d)),archive:state.data.deals.filter(d=>d.archived)});
 const maxBy=(a,k)=>a.filter(d=>typeof d[k]==='number').reduce((m,d)=>!m||d[k]>m[k]?d:m,null);
-function call(method,...args){return new Promise((resolve,reject)=>{if(!window.google||!google.script||!google.script.run){reject(new Error('Open the deployed Google Apps Script web app to connect to your spreadsheet.'));return;}const r=google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e&&e.message?e.message:String(e))));r[method](...args);});}
+function call(method,...args){return new Promise((resolve,reject)=>{if(!window.google||!google.script||!google.script.run){reject(new Error('Open the deployed Google Apps Script web app to connect to your spreadsheet.'));return;}const r=google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e&&e.message?e.message:String(e))));if(typeof r[method]!=='function'){reject(new Error('Dashboard connection is out of date. Reload the page and retry.'));return;}r[method](...args);});}
 let toastTimer;
 function notify(message,error=false){const x=$('toast');x.textContent=message;x.classList.toggle('error',error);x.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>x.hidden=true,error?10000:3600);}
 function busy(v){state.busy=v;$('refresh').disabled=v;$('main').setAttribute('aria-busy',String(v));document.querySelectorAll('.status-select,.note-save,.heart').forEach(x=>x.disabled=v);}
@@ -399,7 +404,7 @@ async function changeFavorite(id,expected,next){
  if(state.busy||expected===next)return;
  busy(true);
  try{
-  const res=await call('setFavorite',id,expected,next),d=getDeal(id);
+  const res=await call('setDealStatus',id,expected,next,'favorite'),d=getDeal(id);
   if(!d||res.id!==id||res.saved!==next)throw new Error('Saved state could not be confirmed. Refresh and retry.');
   d.saved=res.saved;renderAll();syncDetailHeart(id);notify(res.saved?'Property saved.':'Property removed from Saved.');
  }catch(e){
