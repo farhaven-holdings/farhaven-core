@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v6",
+  "version": "2026-11-26.v7",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -98,5 +98,20 @@
   "layout": {
     "bath_review_min_bedrooms": 4,
     "preferred_bathrooms": 2
+  },
+  "preliminary_screen": {
+    "minimum_price_for_model": 10000,
+    "rehab": 10000,
+    "closing_fraction": 0.03,
+    "holding_costs": 2000,
+    "other_upfront": 0,
+    "annual_tax_fraction": 0.035,
+    "monthly_insurance": 180,
+    "other_monthly_costs": 0,
+    "ltv": 0.8,
+    "minimum_loan": 75000,
+    "annual_interest_rate": 0.075,
+    "loan_term_years": 30,
+    "basis": "Illustrative screening only: prior discussion anchors 80% LTV, 7.5%, 30 years, 3% closing, $75k lender minimum; $10k rehab, $2k holding, 3.5% of ask annual tax proxy, $180 monthly insurance and no additional known owner costs are provisional modeling assumptions, not actual quotes or tax bills. Verify HOA, furnishing, utilities, operator terms and property-specific costs. Separate from validated scenarios."
   }
 }
