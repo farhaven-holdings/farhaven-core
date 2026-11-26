@@ -43,7 +43,7 @@ def run(payload, config, as_of, rehab_catalog=None):
             row["scenarios"] = []
             continue
         row["layout_review"] = review_layout(p, config)
-        row["media_review"] = review_media(p.get("media_manifest", []), p.get("media_observations", []))
+        row["media_review"] = review_media(p.get("media_manifest", []), p.get("media_observations", []), p.get("media_inventory_complete") is True)
         if "rehab_scope" in p:
             if "rehab_contingency_rate" not in p:
                 row["rehab_estimate"] = {"status":"incomplete","reason":"explicit_contingency_required"}
