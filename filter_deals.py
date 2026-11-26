@@ -18,9 +18,12 @@ def property_key(p):
         return None
     words = re.sub(r"[^a-z0-9 ]", " ", parts[0].casefold()).split()
     aliases = {"street":"st", "avenue":"ave", "road":"rd", "drive":"dr",
-               "boulevard":"blvd", "court":"ct", "lane":"ln", "place":"pl"}
+               "boulevard":"blvd", "court":"ct", "lane":"ln", "place":"pl",
+               "north":"n","south":"s","east":"e","west":"w"}
     return "|".join([" ".join(aliases.get(w, w) for w in words)] +
-                    [x.strip().casefold() for x in parts[1:]])
+                    [parts[1].strip().casefold(),
+                     "mi" if parts[2].strip().casefold() in {"mi","michigan"} else parts[2].strip().casefold(),
+                     parts[3].strip().split("-")[0]])
 
 def screen(p, config, as_of):
     def result(status, reason, tier=None):
@@ -42,7 +45,7 @@ def screen(p, config, as_of):
         return result("archived", status)
     if status in {"pending", "contingent", "under_contract"}:
         return result("pending", status)
-    if status != "active":
+    if status not in {"active","private_available"}:
         return result("review", "availability_unverified")
     if p["state"].strip().casefold() not in {"mi", "michigan"}:
         return result("excluded", "outside_target_area")
