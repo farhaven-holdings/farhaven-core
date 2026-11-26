@@ -72,7 +72,7 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
         modeled=False
         if base and arithmetic_ok(base,config) and base["price"]==x["asking_price"] and (not base["loan_amount"] or (base["loan_term_years"]==30 and base["annual_interest_rate"]>0)) and base["rent_basis"]!="fixed_owner_rent":
             d.update({9:base["paying_residents"],10:base["operator_model"],11:base["operator_model"],
-                15:best["price"],16:base["rehab"],17:base["closing_costs"]+base["holding_costs"]+base["other_upfront"],
+                16:base["rehab"],17:base["closing_costs"]+base["holding_costs"]+base["other_upfront"],
                 18:base["resident_rate"],19:base["owner_share"],22:base["monthly_taxes"]*12,
                 23:base["monthly_insurance"]*12,24:base["monthly_other_costs"],25:base["reserve_rate"],
                 26:base["loan_amount"]/base["price"],27:base["annual_interest_rate"],49:base["funding"]})
