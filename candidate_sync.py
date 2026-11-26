@@ -12,6 +12,8 @@ from publication import arithmetic_ok, current_status, instant, https
 from watchlist_plan import owner_snapshot
 from watchlist_sync import at, populated, cell, digest, DEALS_EXPECTED, DEALS_FORMULA_COLUMNS, FINANCE_HEADER
 from execution_risk import assess
+from datetime import date
+from listing_photos import valid_photo, photo_url, PHOTO_HEADER
 
 def same(a,b):
     if type(a) in (int,float) and type(b) in (int,float):
@@ -22,7 +24,10 @@ def owned_preliminary(old, finance, pid, best_ids):
     # A formula-linked Best entry would otherwise change indirectly without publication.
     if pid in best_ids or not pid.startswith("CORE-") or not str(at(old,39) or "").startswith("PRELIMINARY"):
         return False
-    if any(populated(at(old,c)) for c in (20,44,46,47,48,51,55,56,57,63,64,65,67)):
+    # A display-only thumbnail does not establish condition or underwriting.
+    if populated(at(old,44)) and not photo_url(at(old,44)):
+        return False
+    if any(populated(at(old,c)) for c in (20,46,47,48,51,55,56,57,63,64,65,67)):
         return False
     if at(old,61) not in ("","Not reviewed",None) or at(old,62) not in ("","Heuristic only",None):
         return False
@@ -45,7 +50,8 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
           all(isinstance(at(deals[i-1],c),str) and at(deals[i-1],c).startswith("=") for c in DEALS_FORMULA_COLUMNS) and
           not any(populated(v) for c,v in enumerate(deals[i-1],1) if c not in DEALS_FORMULA_COLUMNS)]
     properties={property_key(r["property"]):r["property"] for r in result["rows"] if property_key(r["property"])}
-    updates=[]; expected=[]; retained=[]; unresolved=[]; refreshed=[]
+    updates=[]; expected=[]; retained=[]; unresolved=[]; refreshed=[]; expected_photos=[]
+    photo_column_ready=at(deals[0],44)==PHOTO_HEADER
     finance=snapshot.get("finance_grid") or snapshot.get("financing_values") or []
     best_ids={str(at(r,16)) for r in snapshot["best"][1:] if populated(at(r,16))}
     for x in result["candidate_ledger"]:
@@ -54,11 +60,17 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
             unresolved.append({"address":x["address"],"reason":"missing_canonical_identity"})
             continue
         p=properties[key]
+        photo=valid_photo(p,date.fromisoformat(result["as_of"])) if photo_column_ready else None
+        if x["discovery_status"] in {"archived","excluded","pending"} or x.get("disposition")=="PASS_FULL_GUT":photo=None
         evidence,error=current_status(p,instant(scanned_at))
         existing=key in ids
         old=[]
         if existing:
             pid=ids[key];i=locations[pid];old=deals[i-1]
+            # Existing Best/manual financials stay protected; only a blank photo value can be filled.
+            if photo and not populated(at(old,44)) and owners[key] not in {"Pass","Closed","Owned"} and str(at(old,12) or "").casefold() not in {"sold","off market","owned","withdrawn","expired","pending"} and str(at(old,13) or "").casefold()!="pass":
+                updates.append(cell("Deals",i,44,photo["image_url"]))
+                expected_photos.append({"row":i,"id":pid,**photo})
             # A stale/unverified price cannot replace an existing price. A sourced
             # same-price condition update is allowed; nothing here asserts live availability.
             live_price=bool(evidence and not error and evidence.get("status") in {"active","private_available"} and
@@ -108,6 +120,9 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
         d={1:pid,2:p["address"],3:p["city"],4:p["city"],5:p["zip"],12:availability,
            13:"REVIEW",39:"PRELIMINARY — "+str(risk.get("condition","unknown"))+" condition; source, rent and underwriting verification pending",
            40:result["as_of"],42:next_move,50:"PASS - full gut rehab" if x.get("disposition")=="PASS_FULL_GUT" else "REVIEW - "+x["stage"],61:"Not reviewed",62:"Heuristic only",70:owner}
+        if photo and not existing and owner not in {"Pass","Closed","Owned"}:
+            d[44]=photo["image_url"]
+            expected_photos.append({"row":i,"id":pid,**photo})
         if evidence and not error:d[41]=evidence["checked_at"]
         if https(x.get("listing_url")):d[43]=x["listing_url"]
         if https(x.get("source_url")):d[45]=x["source_url"]
@@ -144,7 +159,7 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
                          "cf":base["net_monthly_cash_flow"] if modeled else None,
                          "coc":base["cash_on_cash"] if modeled else None})
     return {"ready":True,"updates":updates,"snapshot_hash":digest(snapshot),"expected_candidates":expected,
-            "retained_existing":retained,"refreshed_existing":refreshed,"unresolved":unresolved,
+            "retained_existing":retained,"refreshed_existing":refreshed,"unresolved":unresolved,"expected_photos":expected_photos,
             "note":"Candidate ingestion only. Apply and read back before preparing any independent Best publication plan."}
 
 def verify_candidate_readback(plan,deals_values):
@@ -159,6 +174,10 @@ def verify_candidate_readback(plan,deals_values):
                 value=at(row,col)
                 if type(value) not in (int,float) or abs(value-x[key])>tol:
                     raise ValueError("Candidate financial mismatch: "+key)
+    for x in plan.get("expected_photos",[]):
+        row=deals_values[x["row"]-1]
+        if at(row,1)!=x["id"] or at(row,44)!=x["image_url"]:
+            raise ValueError("Photo identity/URL readback mismatch")
     return True
 
 def plan_candidate_finance(plan,result,snapshot):

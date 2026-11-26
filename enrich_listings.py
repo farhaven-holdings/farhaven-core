@@ -3,7 +3,7 @@ from filter_deals import property_key
 from datetime import date
 
 FIELDS = {"listing_url","description","condition_notes","condition_source","full_gut_required","listing_type","listing_terms","square_feet","bathrooms","full_bathrooms",
-          "photo_refs","floorplan_refs","media_manifest","media_observations","media_inventory_complete",
+          "photo_evidence","photo_refs","floorplan_refs","media_manifest","media_observations","media_inventory_complete",
           "rehab_scope","rehab_contingency_rate","rent_ready_scope_complete",
           "layout_proposals","cost_estimates","financing_options","negotiation_evidence",
           "expense_evidence","status_evidence","legal_capacity_source","legal_paying_beds","legal_paying_residents","refinance_scenarios"}

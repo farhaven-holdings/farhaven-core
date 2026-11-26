@@ -23,6 +23,7 @@ from audit_trail import calculation_record
 from funding_research import funding_research
 from core_rankings import candidate_ledger, coverage_report
 from execution_risk import assess, stress
+from listing_photos import photo_report, from_listing_html
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
@@ -38,6 +39,20 @@ def run(payload, config, as_of, rehab_catalog=None):
             raise ValueError("listing_observations require an offset-aware scanned_at")
         properties,reconciliation_errors = reconcile(properties,payload["listing_observations"],payload["scanned_at"])
     enrichment = merge_evidence(properties,payload.get("evidence",[]),as_of)
+    # Already retrieved, authorized listing pages are optional input, never fetched here.
+    pages={}
+    for page in payload.get("listing_photo_pages",[]):
+        if not isinstance(page,dict) or page.get("observed_on")!=as_of.isoformat():continue
+        from filter_deals import property_key
+        key=property_key(page)
+        if key:pages.setdefault(key,[]).append(page)
+    if pages:
+        from filter_deals import property_key
+        for p in enrichment["properties"]:
+            if p.get("photo_evidence"):continue
+            for page in pages.get(property_key(p),[]):
+                e=from_listing_html(p,page.get("html"),page.get("source_url"),page["observed_on"])
+                if e:p["photo_evidence"]=e;break
     rows = filter_listings(enrichment["properties"], config, as_of)
     preview_rows = []
     for row in rows:
@@ -118,7 +133,7 @@ def run(payload, config, as_of, rehab_catalog=None):
             auxiliary_errors.append({"key":p.get("address"),"error":type(exc).__name__,"detail":str(exc)})
     result = {"as_of":as_of.isoformat(), "config_version":config["version"],
             "fetched_count":len(properties),
-            "candidate_ledger":ledger,"coverage_report":coverage,"auxiliary_errors":auxiliary_errors,
+            "candidate_ledger":ledger,"listing_photo_report":photo_report(rows,as_of),"coverage_report":coverage,"auxiliary_errors":auxiliary_errors,
             "enrichment_errors":enrichment["errors"],
             "reconciliation_errors":reconciliation_errors,
             "discovery_counts":dict(Counter(r["status"] for r in rows)),
