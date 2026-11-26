@@ -1,0 +1,84 @@
+"""One scenario in, one internally consistent financial result out."""
+from filter_deals import market_for, number
+
+def analyze(property_data, scenario, config):
+    def incomplete(reason):
+        return {"qualification":"incomplete", "reason":reason}
+    required = ("price", "rehab", "closing_costs", "holding_costs", "other_upfront",
+                "monthly_taxes", "monthly_insurance", "monthly_other_costs",
+                "loan_amount", "annual_interest_rate", "loan_term_years")
+    if any(not number(scenario.get(k)) for k in required):
+        return incomplete("missing_or_invalid_financial_inputs")
+    price = scenario["price"]
+    if price <= 0:
+        return incomplete("invalid_price")
+    loan = scenario["loan_amount"]
+    rate = scenario["annual_interest_rate"]
+    years = scenario["loan_term_years"]
+    if loan > price or rate >= 1 or (loan and years <= 0):
+        return incomplete("invalid_financing")
+    if loan:
+        minimum = scenario.get("minimum_loan")
+        if not number(minimum) or not scenario.get("lender"):
+            return incomplete("lender_terms_missing")
+        if loan < minimum:
+            return {"qualification":"failed", "reason":"loan_below_lender_minimum"}
+    market = market_for(property_data.get("city"), config)
+    beds = property_data.get("legal_paying_beds")
+    listed = property_data.get("bedrooms")
+    if type(beds) is not int or type(listed) is not int or not 1 <= beds <= listed:
+        return incomplete("legal_paying_bed_count_unverified")
+    fixed = scenario.get("fixed_owner_rent")
+    if fixed is not None:
+        if not number(fixed) or not scenario.get("rent_source"):
+            return incomplete("fixed_rent_requires_source")
+        owner_rent = fixed
+        gross = None
+        rent_basis = "fixed_owner_rent"
+    else:
+        if market is None:
+            return incomplete("market_rate_unverified")
+        gross = beds * market["resident_rate"]
+        owner_rent = gross * config["owner_share"]
+        rent_basis = market["rate_status"]
+    reserve = owner_rent * config["reserve_rate"]
+    monthly_expenses = sum(scenario[k] for k in
+                           ("monthly_taxes", "monthly_insurance", "monthly_other_costs"))
+    noi = owner_rent - monthly_expenses
+    pre_debt_cash = noi - reserve
+    n = years * 12
+    r = rate / 12
+    debt = (loan * r / (1 - (1+r)**(-n)) if r else loan/n) if loan else 0
+    total = sum(scenario[k] for k in
+                ("price", "rehab", "closing_costs", "holding_costs", "other_upfront"))
+    cash = total - loan
+    if cash <= 0:
+        return incomplete("invalid_cash_invested")
+    cf = pre_debt_cash - debt
+    coc = cf * 12 / cash
+    yield_ = pre_debt_cash * 12 / total
+    passes = cf > config["min_monthly_cash_flow"] and coc >= config["min_cash_on_cash"]
+    if scenario.get("investor_required") is True:
+        passes = passes and yield_ >= config["investor_pre_debt_yield"]
+    asking = property_data.get("asking_price")
+    if not number(asking) or asking <= 0:
+        return incomplete("asking_price_unverified")
+    discount = asking - price
+    negotiated = discount > 0
+    if negotiated:
+        credible = bool(scenario.get("negotiation_evidence")) and discount <= config["near_hit_max_discount"]
+        qualification = "near_hit" if passes and credible else "conditional" if passes else "failed"
+    else:
+        qualification = "qualified" if passes else "failed"
+    return {
+        "qualification":qualification, "financial_thresholds_met":passes,
+        "buy_ready":False, "price_status":"proposed_not_accepted" if negotiated else "asking_or_above",
+        "price":price, "rehab":scenario["rehab"], "paying_beds":beds,
+        "operator_gross":gross, "owner_rent":round(owner_rent, 2), "rent_basis":rent_basis,
+        "monthly_reserve":round(reserve, 2), "monthly_other_expenses":round(monthly_expenses, 2),
+        "monthly_debt":round(debt, 2), "monthly_noi_before_reserve":round(noi, 2),
+        "net_monthly_cash_flow":round(cf, 2), "total_project_cost":round(total, 2),
+        "cash_invested":round(cash, 2), "cash_on_cash":round(coc, 6),
+        "pre_debt_yield_after_reserve":round(yield_, 6),
+        "assumptions":f"Preliminary; {rent_basis}; reserve {config['reserve_rate']:.0%} of owner rent; price {'proposed, not accepted' if negotiated else 'asking or above'}.",
+    }
