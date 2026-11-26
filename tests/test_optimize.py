@@ -12,7 +12,7 @@ SCOPE=[{"name":"Paint rooms","quantity":3,"unit":"room","rate_id":"paint_room","
 
 def test_property(**kwargs):
     return prop(bedrooms=4,legal_paying_beds=4,asking_price=120000,
-                scenarios=[scenario(rehab=20000)],media_manifest=MANIFEST,media_observations=OBS) | kwargs
+                scenarios=[scenario(rehab=20000)],media_manifest=MANIFEST,media_observations=OBS,media_inventory_complete=True) | kwargs
 
 class OptimizeTests(unittest.TestCase):
     def test_conversion_can_rescue_failed_baseline(self):
