@@ -104,6 +104,10 @@ def plan_writes(result,config,snapshot,scanned_at):
         if base["rent_basis"]=="fixed_owner_rent":
             return {"ready":False,"reason":"fixed_rent_requires_verified_sheet_terms_mapping","updates":[]}
         # Input cells only, never touch formula columns.
+        layout_task=next((r.get("layout_task") for r in result["rows"] if property_key(r["property"])==key),None)
+        next_action=pick["next_action"]
+        if layout_task and layout_task["next_action"] not in next_action:
+            next_action+="; "+layout_task["next_action"]
         data={1:pid,2:p["address"],3:p["city"],4:p["city"],5:p["zip"],7:p["bedrooms"],
               9:base["paying_residents"],10:base["operator_model"],11:base["operator_model"],
               12:"Active" if pick["status_evidence"]["status"]=="active" else "Private Available",
@@ -113,7 +117,7 @@ def plan_writes(result,config,snapshot,scanned_at):
               23:base["monthly_insurance"]*12,24:base["monthly_other_costs"],25:base["reserve_rate"],
               26:base["loan_amount"]/base["price"],27:base["annual_interest_rate"],
               39:pick["confidence"],40:result["as_of"],41:pick["status_evidence"]["checked_at"],
-              42:pick["next_action"],43:pick["listing_url"],45:pick["status_evidence"].get("url") or "Seller evidence",
+              42:next_action,43:pick["listing_url"],45:pick["status_evidence"].get("url") or "Seller evidence",
               49:s["funding"],50:"REVIEW - "+s["qualification"],61:"Not reviewed",62:"Heuristic only",
               70:pick["owner_status"]}
         if p.get("bathrooms") is not None: data[8]=p["bathrooms"]
@@ -136,7 +140,7 @@ def plan_writes(result,config,snapshot,scanned_at):
              f"=D{i}*L{i}",f"=D{i}+E{i}+F{i}-N{i}",f"=IF(N{i}=0,0,IF(M{i}=0,N{i}/360,-PMT(M{i}/12,360,N{i})))",
              f"=G{i}-H{i}/12-I{i}/12-J{i}-G{i}*K{i}-P{i}",f"=IF(O{i}>0,Q{i}*12/O{i},\"\")",
              "Illustrative - confirm lender" if s["loan_amount"] else "Cash - verify funds",
-             "PRELIMINARY","RECOMMENDED",pick["next_action"],sheet_evidence(record,pick["listing_url"])]
+             "PRELIMINARY","RECOMMENDED",next_action,sheet_evidence(record,pick["listing_url"])]
         updates.extend(cell("Financing Options",i,c,v,formula=c in {14,15,16,17,18}) for c,v in enumerate(fin,1))
     # Best is a formula view. Only B and P are written, never A or C:O.
     for j in range(max(len(pids),len(snapshot["best"])-1)):
