@@ -16,7 +16,7 @@ FINANCE_HEADER=("Property ID","Property","Scenario","Price","Rehab+Furnish","Clo
 DEALS_EXPECTED={1:"Property ID",2:"Address",3:"City",4:"Market",5:"ZIP",7:"Bedrooms",8:"Bathrooms",9:"Paying Residents",12:"Public Listing/Lead Availability",13:"Review Stage",14:"Ask Price",16:"Rehab Budget",17:"Closing + Hold",18:"Gross/Resident/Mo",19:"Owner Share",20:"Fixed Owner Rent/Mo (verified terms only)",22:"Taxes/Year",23:"Insurance/Year",24:"Other Owner Costs/Mo",25:"Reserve Rate",26:"Purchase LTV",27:"Mortgage Rate",39:"Confidence",40:"Last Seen",41:"Status Checked",42:"Next Move",43:"Listing Link",45:"Ask Source",49:"Recommended Funding",50:"Decision / Priority",61:"Photo Review",62:"Rent Evidence",70:"My Persisted Status"}
 
 def digest(snapshot):
-    return hashlib.sha256(json.dumps(snapshot,sort_keys=True,ensure_ascii=False,allow_nan=False).encode()).hexdigest()
+    return hashlib.sha256(json.dumps({k:v for k,v in snapshot.items() if k!="read_at"},sort_keys=True,ensure_ascii=False,allow_nan=False).encode()).hexdigest()
 
 def at(row,col):
     return row[col-1] if len(row)>=col else None
@@ -24,8 +24,8 @@ def at(row,col):
 def populated(value):
     return value is not None and value!=""
 
-def cell(sheet,row,col,value):
-    return {"sheet":sheet,"row":row,"column":col,"value":value}
+def cell(sheet,row,col,value,formula=False):
+    return {"sheet":sheet,"row":row,"column":col,"value":value,"formula":formula}
 
 def plan_writes(result,config,snapshot,scanned_at):
     preview=result.get("watchlist_preview",{})
@@ -75,7 +75,7 @@ def plan_writes(result,config,snapshot,scanned_at):
             row=locations[pid]
             old=deals[row-1]
             # Never replace a verified operator/lender/contractor underwriting with provisional numbers.
-            if any(at(old,col) in {"Written operator terms","Signed lease","Market rent verified","Contractor bid","Lender quote","Cash verified","Seller financing verified","Offer/terms confirmed"} for col in (62,63,64,65)):
+            if populated(at(old,20)) or any(at(old,col) in {"Written operator terms","Signed lease","Market rent verified","Contractor bid","Lender quote","Cash verified","Seller financing verified","Offer/terms confirmed"} for col in (62,63,64,65)):
                 return {"ready":False,"reason":"existing_verified_terms_need_explicit_reconciliation","updates":[]}
         else:
             row=next((i for i in range(2,min(len(deals)+1,501)) if i not in occupied and
@@ -128,7 +128,7 @@ def plan_writes(result,config,snapshot,scanned_at):
              f"=G{i}-H{i}/12-I{i}/12-J{i}-G{i}*K{i}-P{i}",f"=IF(O{i}>0,Q{i}*12/O{i},\"\")",
              "Illustrative - confirm lender" if s["loan_amount"] else "Cash - verify funds",
              "PRELIMINARY","RECOMMENDED",pick["next_action"],pick["listing_url"]]
-        updates.extend(cell("Financing Options",i,c,v) for c,v in enumerate(fin,1))
+        updates.extend(cell("Financing Options",i,c,v,formula=c in {14,15,16,17,18}) for c,v in enumerate(fin,1))
     # Best is a formula view. Only B and P are written, never A or C:O.
     for j in range(max(len(pids),len(snapshot["best"])-1)):
         row=j+5
@@ -140,10 +140,53 @@ def plan_writes(result,config,snapshot,scanned_at):
     # Collapse duplicate cell writes (same owner status persisted and selected).
     updates=list({(u["sheet"],u["row"],u["column"]):u for u in updates}.values())
     return {"ready":True,"updates":updates,"snapshot_hash":digest(snapshot),
-            "expected_best":[{"id":pid,"status":owner} for pid,owner in pids],
+            "expected_best":[{"id":pid,"status":owner,"cash":pick["scenario"]["cash_invested"],"net_cf":pick["scenario"]["net_monthly_cash_flow"],"coc":pick["scenario"]["cash_on_cash"]} for (pid,owner),pick in zip(pids,selected)],
             "note":"Plan only. Re-read complete snapshot and compare hash before applying; verify rendered numbers afterwards."}
 
 def verify_precondition(write_plan,current_snapshot):
     if not write_plan.get("ready") or digest(current_snapshot)!=write_plan.get("snapshot_hash"):
         raise ValueError("Spreadsheet changed since plan or plan not ready")
+    return True
+
+def batch_requests(write_plan,sheet_ids,current_snapshot):
+    """Typed Google Sheets batchUpdate requests; caller executes only after read-back."""
+    verify_precondition(write_plan,current_snapshot)
+    requests=[]
+    for u in write_plan["updates"]:
+        v=u["value"]
+        if u["formula"]:
+            if u["sheet"]!="Financing Options" or u["column"] not in {14,15,16,17,18} or not isinstance(v,str) or not v.startswith("="):
+                raise ValueError("Unexpected formula write")
+            entered={"formulaValue":v}
+        elif v is None or v=="":
+            entered={}
+        elif type(v) in (int,float):
+            entered={"numberValue":v}
+        elif type(v) is bool:
+            entered={"boolValue":v}
+        elif isinstance(v,str):
+            entered={"stringValue":v}
+        else:
+            raise ValueError("Unsupported cell type")
+        if u["sheet"]=="BEST OPPORTUNITIES" and u["column"] not in {2,16}:
+            raise ValueError("Cannot overwrite Best formulas")
+        if u["sheet"]=="Deals" and u["column"] in DEALS_FORMULA_COLUMNS:
+            raise ValueError("Cannot overwrite Deals formulas")
+        requests.append({"updateCells":{"start":{"sheetId":sheet_ids[u["sheet"]],"rowIndex":u["row"]-1,"columnIndex":u["column"]-1},
+                                        "rows":[{"values":[{"userEnteredValue":entered}]}],"fields":"userEnteredValue"}})
+    return requests
+
+def verify_readback(write_plan,rows):
+    """Compare actual rendered Best values, including owner statuses and financial math."""
+    expected=write_plan["expected_best"]
+    actual=[r for r in rows[1:] if populated(at(r,16))]
+    if len(actual)!=len(expected):
+        raise ValueError("Best row count mismatch")
+    for row,p in zip(actual,expected):
+        if at(row,16)!=p["id"] or at(row,2)!=p["status"]:
+            raise ValueError("Best ID or owner status mismatch")
+        for col,key,tol in ((10,"cash",.05),(11,"net_cf",.05),(12,"coc",.00002)):
+            v=at(row,col)
+            if type(v) not in (int,float) or abs(v-p[key])>tol:
+                raise ValueError("Rendered financial mismatch: "+key)
     return True
