@@ -1,5 +1,6 @@
 """Merge ChatGPT/connector evidence into normalized listings without changing facts."""
 from filter_deals import property_key
+from datetime import date
 
 FIELDS = {"listing_url","description","square_feet","bathrooms","full_bathrooms",
           "photo_refs","floorplan_refs","media_manifest","media_observations",
@@ -7,12 +8,20 @@ FIELDS = {"listing_url","description","square_feet","bathrooms","full_bathrooms"
           "layout_proposals","cost_estimates","financing_options","negotiation_evidence"}
 FACTS = {"square_feet","bathrooms","full_bathrooms"}
 
-def merge_evidence(listings, evidence):
+def merge_evidence(listings, evidence, as_of):
     updates, errors = {}, []
     for record in evidence:
         key = property_key(record)
         if key is None or not record.get("evidence_source") or not record.get("observed_on"):
             errors.append({"reason":"identity_or_provenance_missing"})
+            continue
+        try:
+            observed = date.fromisoformat(record["observed_on"])
+        except (ValueError,TypeError):
+            errors.append({"property_key":key,"reason":"invalid_observation_date"})
+            continue
+        if observed != as_of:
+            errors.append({"property_key":key,"reason":"evidence_requires_current_review"})
             continue
         if key in updates:
             errors.append({"property_key":key,"reason":"duplicate_evidence_record"})
@@ -31,6 +40,8 @@ def merge_evidence(listings, evidence):
                     e.get(name) is not None and p[name] != e[name]]
         if conflict:
             errors.append({"property_key":key,"reason":"conflicting_facts","fields":sorted(conflict)})
+            merged.append({**p,"enrichment_conflicts":sorted(conflict)})
+            continue
         # Never overwrite price/status/bedroom count/owner decision or actual underwriting.
         additions = {k:v for k,v in e.items() if k in FIELDS and k not in conflict and v is not None}
         for field in ("cost_estimates","financing_options"):
