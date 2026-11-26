@@ -1,0 +1,264 @@
+{
+  "version": "2026-11-26.v4",
+  "status": "Mix of tracker-recorded paid amounts and historical estimates; see per-row status",
+  "rates": [
+    {
+      "id": "paint_room",
+      "trade": "paint",
+      "unit": "room",
+      "low": 200,
+      "high": 200,
+      "contractor": "Kristopher",
+      "evidence": "Owner instruction, 2026-11-26: Kristopher $200/room painting",
+      "status": "owner_confirmed_rate",
+      "task_id": "paint_room",
+      "contractor_id": "kristopher",
+      "eligible_for_estimate": true,
+      "date": "2026-11-26"
+    },
+    {
+      "id": "tub_reglaze",
+      "trade": "bath",
+      "unit": "tub",
+      "low": 280,
+      "high": 280,
+      "contractor": "Kristopher",
+      "evidence": "Owner instruction, 2026-11-26: Kristopher $280/tub; corroborated by prior paid tracker",
+      "status": "owner_confirmed_rate",
+      "date": "2026-11-26",
+      "task_id": "tub_reglaze",
+      "contractor_id": "kristopher",
+      "eligible_for_estimate": true,
+      "prior_evidence": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 5, Paid Amount"
+    },
+    {
+      "id": "blind_material",
+      "trade": "blinds",
+      "unit": "blind",
+      "low": 25,
+      "high": 35,
+      "evidence": "19929 Monte Vista historical material estimate",
+      "status": "historical_estimate",
+      "task_id": "blind_material",
+      "contractor_id": null,
+      "eligible_for_estimate": true
+    },
+    {
+      "id": "blind_labor",
+      "trade": "blinds",
+      "unit": "blind",
+      "low": 5,
+      "high": 5,
+      "contractor": "Damon",
+      "evidence": "19929 Monte Vista historical labor quote",
+      "status": "historical_quote",
+      "task_id": "blind_labor",
+      "contractor_id": "damon",
+      "eligible_for_estimate": true
+    },
+    {
+      "id": "vanity_labor",
+      "trade": "bath",
+      "unit": "vanity",
+      "low": 125,
+      "high": 125,
+      "evidence": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 9, Paid Amount",
+      "status": "tracker_recorded_paid",
+      "date": "2026-07-31",
+      "contractor": "Damon",
+      "task_id": "vanity_labor",
+      "contractor_id": "damon",
+      "eligible_for_estimate": true
+    },
+    {
+      "id": "joe_lvp_installed",
+      "task_id": "lvp_install",
+      "contractor_id": "joe_bazzoun",
+      "unit": "sqft",
+      "low": 3.5,
+      "high": 3.5,
+      "status": "historical_contractor_quote",
+      "date": "2026-08-09",
+      "evidence": "Owner supplied Messenger exchange dated 2026-08-09: $3.50 installed vinyl; Mohawk and MSI. Owner confirmed 22 mil wear layer on 2026-11-26.",
+      "includes": [
+        "material",
+        "installation"
+      ],
+      "scope_notes": "Quoted for requested small area 100–200 sqft; confirm larger jobs, subfloor preparation, removal and delivery. Owner-confirmed 22 mil wear layer.",
+      "eligible_for_estimate": true,
+      "specifications": {
+        "wear_layer_mil": 22,
+        "brands": [
+          "Mohawk",
+          "MSI"
+        ]
+      }
+    },
+    {
+      "id": "joe_carpet_empty",
+      "task_id": "carpet_install",
+      "contractor_id": "joe_bazzoun",
+      "unit": null,
+      "low": 15,
+      "high": 15,
+      "status": "unit_unconfirmed",
+      "date": "2026-11-26",
+      "evidence": "Owner recalled $15 with space cleared; unit not confirmed.",
+      "eligible_for_estimate": false
+    },
+    {
+      "id": "joe_carpet_furniture",
+      "task_id": "carpet_install_move_furniture",
+      "contractor_id": "joe_bazzoun",
+      "unit": null,
+      "low": 17,
+      "high": 17,
+      "status": "unit_unconfirmed",
+      "date": "2026-11-26",
+      "evidence": "Owner recalled $17 with furniture moving; unit not confirmed.",
+      "eligible_for_estimate": false
+    }
+  ],
+  "scope_comparables": [
+    {
+      "property": "20135 Ilene (exact tracker to verify)",
+      "scope": "kitchen refresh",
+      "amount": 2200
+    },
+    {
+      "property": "20135 Ilene (exact tracker to verify)",
+      "scope": "flooring",
+      "amount": 1800
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "electrical",
+      "amount": 2700,
+      "date": "2026-07-24",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 2, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "stove + fridge",
+      "amount": 500,
+      "date": "2026-07-31",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 3, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "interior paint walls trim doors",
+      "amount": 875,
+      "date": "2026-07-27",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 4, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "stairs carpet",
+      "amount": 400,
+      "date": "2026-07-28",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 6, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "cabinet paint",
+      "amount": 275,
+      "date": "2026-07-27",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 7, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "kitchen/bath LVP",
+      "amount": 1165.52,
+      "date": "2026-07-31",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 8, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "broken kitchen window",
+      "amount": 500,
+      "date": "2026-07-28",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 15, Paid Amount"
+    },
+    {
+      "property": "20200 Monte Vista",
+      "scope": "AC condenser and coil",
+      "amount": 4500,
+      "date": "2026-08-04",
+      "status": "tracker_recorded_paid",
+      "source": "https://docs.google.com/spreadsheets/d/108GMx9rr-m60rxpRO-lz8gtL4k7uFTeBmCL5FdMHZEs/edit#gid=0 | Rehab Tracker row 26, Paid Amount"
+    }
+  ],
+  "notes": "Historical project totals are scope comparables, not unit rates. Paid means recorded as paid in tracker, not independently reconciled to bank records. Verify scope and current prices. Task definitions and contractor rate records are linked by task_id and contractor_id; explicit default_rate_id selects preferred pricing. Historical rates are estimates, not current bids. Carpet rates blocked until unit verified.",
+  "tasks": [
+    {
+      "id": "paint_room",
+      "trade": "paint",
+      "unit": "room",
+      "default_rate_id": "paint_room"
+    },
+    {
+      "id": "tub_reglaze",
+      "trade": "bath",
+      "unit": "tub",
+      "default_rate_id": "tub_reglaze"
+    },
+    {
+      "id": "blind_material",
+      "trade": "blinds",
+      "unit": "blind",
+      "default_rate_id": "blind_material"
+    },
+    {
+      "id": "blind_labor",
+      "trade": "blinds",
+      "unit": "blind",
+      "default_rate_id": "blind_labor"
+    },
+    {
+      "id": "vanity_labor",
+      "trade": "bath",
+      "unit": "vanity",
+      "default_rate_id": "vanity_labor"
+    },
+    {
+      "id": "lvp_install",
+      "trade": "flooring",
+      "unit": "sqft",
+      "default_rate_id": "joe_lvp_installed"
+    },
+    {
+      "id": "carpet_install",
+      "trade": "flooring",
+      "unit": null,
+      "default_rate_id": "joe_carpet_empty"
+    },
+    {
+      "id": "carpet_install_move_furniture",
+      "trade": "flooring",
+      "unit": null,
+      "default_rate_id": "joe_carpet_furniture"
+    }
+  ],
+  "contractors": [
+    {
+      "id": "kristopher",
+      "name": "Kristopher Carone"
+    },
+    {
+      "id": "damon",
+      "name": "Damon Green"
+    },
+    {
+      "id": "joe_bazzoun",
+      "name": "Joe M Bazzoun",
+      "business": "Bazzoun Carpet Inc"
+    }
+  ]
+}
