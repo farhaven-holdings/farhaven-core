@@ -1,0 +1,63 @@
+"""Fail fast on corrupted business configuration; no external dependencies."""
+from filter_deals import number
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+def indexed(records, label):
+    require(isinstance(records,list),f"{label} must be a list")
+    result = {}
+    for record in records:
+        require(isinstance(record,dict) and isinstance(record.get("id"),str) and bool(record["id"].strip()),f"{label}: missing ID")
+        require(record["id"] not in result,f"{label}: duplicate ID {record['id']}")
+        result[record["id"]] = record
+    return result
+
+def validate_catalog(catalog):
+    tasks = indexed(catalog["tasks"],"tasks")
+    contractors = indexed(catalog["contractors"],"contractors")
+    rates = indexed(catalog["rates"],"rates")
+    for key, rate in rates.items():
+        require(rate.get("task_id") in tasks,f"{key}: unknown task")
+        require(rate.get("contractor_id") is None or rate["contractor_id"] in contractors,f"{key}: unknown contractor")
+        require(number(rate.get("low")) and number(rate.get("high")) and rate["low"] <= rate["high"],f"{key}: invalid price range")
+        require(bool(rate.get("evidence")) and bool(rate.get("status")),f"{key}: missing provenance")
+        require(type(rate.get("eligible_for_estimate",True)) is bool,f"{key}: invalid eligibility")
+        if rate.get("eligible_for_estimate",True):
+            require(bool(rate.get("unit")) and rate["unit"]==tasks[rate["task_id"]]["unit"],f"{key}: incompatible unit")
+    for key, task in tasks.items():
+        rate_id = task.get("default_rate_id")
+        if rate_id is not None:
+            require(rate_id in rates and rates[rate_id]["task_id"]==key,f"{key}: invalid preferred rate")
+    return catalog
+
+def validate_config(c):
+    for key in ("owner_share","reserve_rate","min_cash_on_cash","preferred_cash_on_cash","investor_pre_debt_yield"):
+        require(number(c.get(key)),f"{key}: invalid fraction")
+    require(0 < c["owner_share"] <= 1 and 0 <= c["reserve_rate"] < 1,"Invalid rent share or reserve")
+    require(c["preferred_cash_on_cash"] >= c["min_cash_on_cash"] > 0,"Invalid return targets")
+    for key in ("min_monthly_cash_flow","near_hit_max_discount","near_target_cash_flow_tolerance","listing_max_age_days"):
+        require(number(c.get(key)),f"{key}: invalid threshold")
+    for key in ("near_hit_max_discount","listing_max_age_days","shortlist_limit","negotiation_step"):
+        require(type(c.get(key)) is int,f"{key}: integer required")
+    require(c["shortlist_limit"]>0 and c["negotiation_step"]>0,"Invalid scan limit or price step")
+    cities = set()
+    for group in c["market_groups"].values():
+        require(number(group.get("resident_rate")) and group["resident_rate"]>0 and bool(group.get("rate_status")),"Invalid market rate")
+        for city in group["cities"]:
+            key=city.strip().casefold()
+            require(bool(key) and key not in cities,"Duplicate or blank market city")
+            cities.add(key)
+        for tier in ("strong","stretch"):
+            for beds,price in group[tier].items():
+                require(beds.isdigit() and int(beds)>0 and number(price) and price>0,"Invalid price hint")
+    layout=c["layout"]
+    for key in ("bath_review_min_bedrooms","preferred_bathrooms","space_review_sqft_per_bed"):
+        require(type(layout.get(key)) is int and layout[key]>0,f"Invalid layout {key}")
+    if c.get("preliminary_screen"):
+        p=c["preliminary_screen"]
+        for key in ("minimum_price_for_model","rehab","closing_fraction","holding_costs","other_upfront","annual_tax_fraction","monthly_insurance","other_monthly_costs","ltv","minimum_loan","annual_interest_rate","loan_term_years"):
+            require(number(p.get(key)),f"Invalid preliminary {key}")
+        require(0 < p["ltv"] <= 1 and p["loan_term_years"]>0 and p["annual_interest_rate"]<1 and bool(p.get("basis")),"Invalid preliminary funding or provenance")
+    return c
