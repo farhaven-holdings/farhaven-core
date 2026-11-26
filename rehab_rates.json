@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v3",
+  "version": "2026-11-26.v4",
   "status": "Mix of tracker-recorded paid amounts and historical estimates; see per-row status",
   "rates": [
     {
@@ -79,13 +79,20 @@
       "high": 3.5,
       "status": "historical_contractor_quote",
       "date": "2026-08-09",
-      "evidence": "Owner supplied Messenger exchange dated 2026-08-09: $3.50 installed vinyl; Mohawk and MSI. Owner requested 100–200 sqft, 20 mil; wear layer, delivery and prep not expressly confirmed.",
+      "evidence": "Owner supplied Messenger exchange dated 2026-08-09: $3.50 installed vinyl; Mohawk and MSI. Owner confirmed 22 mil wear layer on 2026-11-26.",
       "includes": [
         "material",
         "installation"
       ],
-      "scope_notes": "Quoted for requested small area 100–200 sqft; confirm larger jobs, subfloor preparation, removal, delivery and wear layer.",
-      "eligible_for_estimate": true
+      "scope_notes": "Quoted for requested small area 100–200 sqft; confirm larger jobs, subfloor preparation, removal and delivery. Owner-confirmed 22 mil wear layer.",
+      "eligible_for_estimate": true,
+      "specifications": {
+        "wear_layer_mil": 22,
+        "brands": [
+          "Mohawk",
+          "MSI"
+        ]
+      }
     },
     {
       "id": "joe_carpet_empty",
