@@ -62,6 +62,7 @@ def run(payload, config, as_of, rehab_catalog=None):
             proxy = screening_inputs(p, config)
             if proxy is not None:
                 row["screening_assumptions"] = proxy["screening_assumptions"]
+                row["expense_estimate"] = proxy["expense_estimate"]
                 inputs = generate(proxy,config)
                 row["screening_scenarios"] = [analyze(proxy,s,config) for s in inputs]
                 preview_rows.append({**row,"scenarios":row["screening_scenarios"]})
