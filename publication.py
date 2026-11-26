@@ -77,6 +77,16 @@ def arithmetic_ok(s,config):
         return False
     r=rate/12
     debt=(loan*r/(-expm1(-years*12*log1p(r))) if r else loan/(years*12)) if loan else 0
+    if all(k in s for k in ("monthly_taxes","monthly_insurance","monthly_other_costs")):
+        if any(not number(s[k]) for k in ("monthly_taxes","monthly_insurance","monthly_other_costs")) or abs(sum(s[k] for k in ("monthly_taxes","monthly_insurance","monthly_other_costs"))-s["monthly_other_expenses"])>.02:
+            return False
+    if s.get("rent_basis")!="fixed_owner_rent":
+        if any(not number(s.get(k)) for k in ("resident_rate","owner_share","paying_residents")) or abs(s["paying_residents"]*s["resident_rate"]*s["owner_share"]-s["owner_rent"])>.02:
+            return False
+        if s.get("operator_model")=="independent_living_default" and s["owner_share"]!=config["owner_share"]:
+            return False
+    if s.get("investor_required") and not s.get("investor_threshold_met"):
+        return False
     reserve=s["owner_rent"]*config["reserve_rate"]
     cf=s["owner_rent"]-s["monthly_other_expenses"]-reserve-debt
     for k,value,tolerance in (("total_project_cost",total,.02),("cash_invested",cash,.02),
