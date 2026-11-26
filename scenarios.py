@@ -58,6 +58,8 @@ def shortlist(rows, config):
                       "city":row["property"]["city"], "zip":row["property"]["zip"],
                       "source_url":row["property"]["source_url"],
                       "listing_url":row["property"].get("listing_url"),
+                      "availability_requires_verification":bool(row["property"].get("availability_requires_verification")),
+                      "publication_allowed":False,
                       "asking_price":row["property"]["asking_price"],
                       "owner_status":row["property"].get("owner_status","New"),
                       "scenario":best, "asking_price_scenario":baseline,
