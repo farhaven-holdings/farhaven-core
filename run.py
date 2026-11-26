@@ -17,7 +17,7 @@ from enrich_listings import merge_evidence
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
         rehab_catalog = json.loads(Path(__file__).with_name('rehab_rates.json').read_text())
-    enrichment = merge_evidence(payload["properties"],payload.get("evidence",[]))
+    enrichment = merge_evidence(payload["properties"],payload.get("evidence",[]),as_of)
     rows = filter_listings(enrichment["properties"], config, as_of)
     preview_rows = []
     for row in rows:
