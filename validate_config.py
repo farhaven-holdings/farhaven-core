@@ -68,5 +68,11 @@ def validate_config(c):
     require(len({x["id"] for x in e["insurance_samples"]})==len(e["insurance_samples"]),"Duplicate insurance sample")
     require(all(number(x["annual"]) and x["annual"]>0 and x.get("source") for x in e["insurance_samples"]),"Invalid insurance sample")
     require(sum(x["city"]==e["insurance_reference_city"] for x in e["insurance_samples"])>=e["minimum_city_insurance_samples"],"Insufficient fallback insurance data")
+    model=e["insurance_size_model"]
+    for key in ("fallback_sqft_per_bedroom","fallback_min_sqft","minimum_annual_premium","minimum_paired_samples"):
+        require(number(model.get(key)) and model[key]>0,"Invalid insurance size model "+key)
+    for key in ("above_grade_sqft","dwelling_coverage"):
+        require(sum(x["city"]==e["insurance_reference_city"] and number(x.get(key)) and x[key]>0 for x in e["insurance_samples"])>=model["minimum_paired_samples"],"Insufficient paired insurance samples: "+key)
+    require(all(not x.get("above_grade_sqft") or x.get("size_source") for x in e["insurance_samples"]),"Missing insurance size provenance")
     require(abs(sum(e["master_lease_reserve_breakdown"].values())-c["reserve_rate"])<1e-9,"Reserve components must equal configured reserve")
     return c
