@@ -1,0 +1,52 @@
+"""Complete deterministic screening ledger; shortlist is a view, never the dataset."""
+from filter_deals import property_key
+from publication import arithmetic_ok
+
+def candidate_ledger(rows,config):
+    ledger=[]
+    for row in rows:
+        p=row["property"]
+        cases=[s for s in (row.get("scenarios") or row.get("screening_scenarios") or []) if arithmetic_ok(s,config)]
+        def strength(s):
+            return min(s["net_monthly_cash_flow"]/config["min_monthly_cash_flow"],s["cash_on_cash"]/config["min_cash_on_cash"])
+        passing=[s for s in cases if s.get("financial_thresholds_met")]
+        target=min(passing,key=lambda s:(s["discount_required"],-s["cash_on_cash"],-s["net_monthly_cash_flow"])) if passing else None
+        best=target or max(cases,key=lambda s:(strength(s),-s["discount_required"],s["net_monthly_cash_flow"]),default=None)
+        ask=next((s for s in cases if best and s["price"]==p.get("asking_price") and s["funding_key"]==best["funding_key"]),None)
+        funding=row.get("funding_research")
+        if row["status"]!="candidate":
+            stage=row["status"]
+        elif not cases:
+            stage="needs_inputs"
+        elif target:
+            stage="qualifies_at_ask" if target["discount_required"]==0 else "negotiation_review"
+        elif funding:
+            stage="financing_research"
+        else:
+            stage="below_targets"
+        ledger.append({"key":property_key(p),"address":p.get("address"),"city":p.get("city"),"zip":p.get("zip"),
+                       "listing_url":p.get("listing_url"),"asking_price":p.get("asking_price"),
+                       "bedrooms":p.get("bedrooms"),"bathrooms":p.get("bathrooms"),"square_feet":p.get("square_feet"),
+                       "checked_on":p.get("checked_on"),"source_url":p.get("source_url"),"owner_status":p.get("owner_status","New"),
+                       "discovery_status":row["status"],"discovery_reason":row["reason"],"stage":stage,
+                       "scenario_count":len(cases),"asking_price_scenario":ask,"best_scenario":best,
+                       "funding_research":funding,"target_gap":None if best is None else {
+                       "monthly_cf":round(max(0,config["min_monthly_cash_flow"]-best["net_monthly_cash_flow"]),2),
+                       "coc":round(max(0,config["min_cash_on_cash"]-best["cash_on_cash"]),6)},
+                       "publication_allowed":False})
+    order={"qualifies_at_ask":0,"negotiation_review":1,"financing_research":2,"below_targets":3,"needs_inputs":4}
+    def rank(x):
+        s=x["best_scenario"]
+        return (order.get(x["stage"],5),-strength(s) if s else 0,x["key"] or "")
+    ledger.sort(key=rank)
+    for i,x in enumerate(ledger,1): x["rank"]=i
+    return ledger
+
+def coverage_report(config,source_coverage,rows):
+    expected={c.casefold():c for m in config["market_groups"].values() for c in m["cities"]}
+    reported={str(x.get("city","")).casefold():x for x in source_coverage if isinstance(x,dict)}
+    missing=[name for key,name in expected.items() if key not in reported]
+    incomplete=[expected[key] for key in expected if key in reported and reported[key].get("status")!="provider_complete"]
+    return {"configured_markets":list(expected.values()),"missing_markets":missing,"incomplete_markets":incomplete,
+            "all_configured_markets_reported":not missing,"provider_coverage_complete":not missing and not incomplete,
+            "normalized_rows":len(rows),"note":"Coverage reflects supplied provider reports, not independent proof of exhaustive MLS coverage."}
