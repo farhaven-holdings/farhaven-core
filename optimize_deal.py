@@ -62,3 +62,42 @@ def improvement_queue(rows, config):
                       "improvement":best,"publication_allowed":False})
     return sorted(picks,key=lambda x:(x["improvement"]["after"]["net_monthly_cash_flow"],
                                       x["improvement"]["after"]["cash_on_cash"]),reverse=True)
+
+def capacity_review(p, inputs, row, config):
+    """Upper-bound economics for ONE additional room; NOT a conversion proposal."""
+    layout = row.get("layout_review",{})
+    beds = p.get("bedrooms")
+    sqft = p.get("square_feet")
+    spacious = type(beds) is int and beds > 0 and number(sqft) and sqft/beds >= 400
+    if not (spacious or layout.get("description_cues") or layout.get("floorplan_available")):
+        return None
+    options = []
+    for base in inputs:
+        before = analyze(p,base,config)
+        if "net_monthly_cash_flow" not in before or before.get("financial_thresholds_met"):
+            continue
+        if base.get("fixed_owner_rent") is not None:
+            continue
+        # Hold all other costs unchanged only to bound the affordable incremental cost.
+        # This is not a proposed zero-cost conversion or a legal capacity assertion.
+        hypothetical = {**p,"bedrooms":beds+1,"legal_paying_beds":None,
+                        "estimated_paying_beds":before["paying_beds"]+1}
+        after = analyze(hypothetical,base,config)
+        if not after.get("financial_thresholds_met"):
+            continue
+        budget = after["net_monthly_cash_flow"]*12/config["min_cash_on_cash"]-after["cash_invested"]
+        if base.get("investor_required") is True:
+            budget = min(budget,after["monthly_noi_before_reserve"]*12/config["investor_pre_debt_yield"]-after["total_project_cost"])
+        if budget > 0:
+            options.append({"price":base["price"],"funding":after["funding"],
+                            "discount_required":after["discount_required"],
+                            "owner_rent_if_extra_paying_room":after["owner_rent"],
+                            "net_cf_before_incremental_recurring_costs":after["net_monthly_cash_flow"],
+                            "maximum_extra_cash_spend_at_target_coc":round(budget,2)})
+    if not options:
+        return None
+    best = max(options,key=lambda x:(-x["discount_required"],x["maximum_extra_cash_spend_at_target_coc"]))
+    return {"address":p["address"],"city":p["city"],"zip":p["zip"],"basis":"unverified extra-room economic upper bound",
+            "space_cue":"description or floor plan" if layout.get("description_cues") or layout.get("floorplan_available") else "400 sqft per listed bedroom research heuristic",
+            "scenario":best,"publication_allowed":False,
+            "next_action":"inspect actual layout; verify legal bedroom, operator acceptance, scope and incremental costs"}
