@@ -51,6 +51,9 @@ def screen(p, config, as_of):
         if p["city"].casefold() in {c.casefold() for c in config["review_cities"]}:
             return result("review", "market_rate_unverified")
         return result("excluded", "outside_target_area")
+    kind = p.get("property_type")
+    if kind and str(kind).casefold() not in {"single family", "multi-family", "townhouse"}:
+        return result("review", "property_type_outside_primary_buy_box")
     beds, price = p.get("bedrooms"), p.get("asking_price")
     if type(beds) is not int or beds < 1 or not number(price) or price == 0:
         return result("review", "missing_beds_or_price")
