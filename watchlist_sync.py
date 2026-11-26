@@ -87,7 +87,7 @@ def plan_writes(result,config,snapshot,scanned_at):
             occupied.add(row);locations[pid]=row
         if not all(isinstance(at(deals[row-1],c),str) and at(deals[row-1],c).startswith("=") for c in DEALS_FORMULA_COLUMNS):
             return {"ready":False,"reason":"deals_formulas_missing","updates":[]}
-        records=[r for row_data in result["rows"] if property_key(row_data["property"])==key for r in row_data.get("calculation_records",[]) if r["calculation_id"]==s.get("calculation_id")]
+        records=list({r["calculation_id"]:r for row_data in result["rows"] if property_key(row_data["property"])==key for r in row_data.get("calculation_records",[]) if r["calculation_id"]==s.get("calculation_id")}.values())
         if len(records)!=1 or records[0]["calculation_id"]!=fingerprint({k:v for k,v in records[0].items() if k!="calculation_id"}) or records[0]["config_hash"]!=fingerprint(config):
             return {"ready":False,"reason":"missing_or_invalid_calculation_record","updates":[]}
         record=records[0]
