@@ -21,7 +21,7 @@ from reconcile_sources import reconcile
 from recheck_backlog import recheck_queue
 from audit_trail import calculation_record
 from funding_research import funding_research
-from layout_tasks import layout_tasks
+from core_rankings import candidate_ledger, coverage_report
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
@@ -44,13 +44,6 @@ def run(payload, config, as_of, rehab_catalog=None):
         if row["status"] != "candidate":
             row["scenarios"] = []
             continue
-        row["layout_review"] = review_layout(p, config)
-        row["media_review"] = review_media(p.get("media_manifest", []), p.get("media_observations", []), p.get("media_inventory_complete") is True)
-        if "rehab_scope" in p:
-            if "rehab_contingency_rate" not in p:
-                row["rehab_estimate"] = {"status":"incomplete","reason":"explicit_contingency_required"}
-            else:
-                row["rehab_estimate"] = estimate_rehab(p["rehab_scope"],rehab_catalog,p["rehab_contingency_rate"])
         inputs = p.get("scenarios") or generate(p, config)
         row["scenarios"] = [analyze(p, s, config) for s in inputs]
         row["calculation_records"] = [calculation_record(p,s,r,config,rehab_catalog,as_of) for s,r in zip(inputs,row["scenarios"])]
@@ -68,19 +61,41 @@ def run(payload, config, as_of, rehab_catalog=None):
                 for r,record in zip(row["screening_scenarios"],row["calculation_records"]):
                     r["calculation_id"]=record["calculation_id"]
                 preview_rows.append({**row,"scenarios":row["screening_scenarios"]})
-        row["layout_scenarios"] = []
-        for proposal in p.get("layout_proposals", []):
-            index = proposal.get("baseline_scenario_index")
-            if type(index) is not int or not 0 <= index < len(inputs):
-                row["layout_scenarios"].append({"status":"needs_evidence", "reason":"baseline_scenario_index_required"})
-            else:
-                row["layout_scenarios"].append(evaluate_conversion(p, inputs[index], proposal, config))
-        row["refinance_scenarios"] = [refinance(x.get("acquisition",{}),x.get("exit_terms",{}),config) for x in p.get("refinance_scenarios",[])]
-        row["improvement_scenarios"] = optimize(p, inputs, row, config)
-        row["capacity_research"] = capacity_review(p, inputs, row, config)
         row["funding_research"] = funding_research(p, inputs, row, config)
+        row["_research_inputs"] = inputs
+    # Core ledger is complete before any optional visual or design work.
+    ledger = candidate_ledger(rows,config)
+    coverage = coverage_report(config,payload.get("source_coverage",[]),rows)
+    auxiliary_errors=[]
+    for row in rows:
+        inputs=row.pop("_research_inputs",None)
+        if inputs is None or payload.get("run_auxiliary",True) is False:
+            continue
+        p=row["property"]
+        try:
+            row["layout_review"] = review_layout(p, config)
+            row["media_review"] = review_media(p.get("media_manifest", []), p.get("media_observations", []), p.get("media_inventory_complete") is True)
+            if "rehab_scope" in p:
+                if "rehab_contingency_rate" not in p:
+                    row["rehab_estimate"] = {"status":"incomplete","reason":"explicit_contingency_required"}
+                else:
+                    row["rehab_estimate"] = estimate_rehab(p["rehab_scope"],rehab_catalog,p["rehab_contingency_rate"])
+            row["layout_scenarios"] = []
+            for proposal in p.get("layout_proposals", []):
+                index = proposal.get("baseline_scenario_index")
+                if type(index) is not int or not 0 <= index < len(inputs):
+                    row["layout_scenarios"].append({"status":"needs_evidence", "reason":"baseline_scenario_index_required"})
+                else:
+                    row["layout_scenarios"].append(evaluate_conversion(p, inputs[index], proposal, config))
+            row["refinance_scenarios"] = [refinance(x.get("acquisition",{}),x.get("exit_terms",{}),config) for x in p.get("refinance_scenarios",[])]
+            row["improvement_scenarios"] = optimize(p, inputs, row, config)
+            row["capacity_research"] = capacity_review(p, inputs, row, config)
+        except Exception as exc:
+            # Research failures cannot discard or alter the as-listed underwriting.
+            auxiliary_errors.append({"key":p.get("address"),"error":type(exc).__name__,"detail":str(exc)})
     result = {"as_of":as_of.isoformat(), "config_version":config["version"],
             "fetched_count":len(properties),
+            "candidate_ledger":ledger,"coverage_report":coverage,"auxiliary_errors":auxiliary_errors,
             "enrichment_errors":enrichment["errors"],
             "reconciliation_errors":reconciliation_errors,
             "discovery_counts":dict(Counter(r["status"] for r in rows)),
@@ -93,14 +108,20 @@ def run(payload, config, as_of, rehab_catalog=None):
             "screening_candidate_count":len(preview_rows),
             "qualification_counts":dict(Counter(s["qualification"] for r in rows for s in r["scenarios"])),
             "shortlist":shortlist(rows, config), "rows":rows}
-    result["layout_research_queue"] = layout_tasks(rows, result["shortlist"]+result["screening_shortlist"],config)
-    for task in result["layout_research_queue"]:
-        for row in rows:
-            if (row["property"]["address"],row["property"]["city"],row["property"]["zip"]) == (task["address"],task["city"],task["zip"]):
-                row["layout_task"] = task
-        for pick in result["shortlist"]+result["screening_shortlist"]:
-            if (pick["address"],pick["city"],pick["zip"]) == (task["address"],task["city"],task["zip"]):
-                pick["next_action"] += "; "+task["next_action"]
+    result["layout_research_queue"]=[]
+    if payload.get("run_auxiliary",True) is not False:
+        try:
+            from layout_tasks import layout_tasks
+            result["layout_research_queue"] = layout_tasks(rows, result["shortlist"]+result["screening_shortlist"],config)
+            for task in result["layout_research_queue"]:
+                for row in rows:
+                    if (row["property"]["address"],row["property"]["city"],row["property"]["zip"]) == (task["address"],task["city"],task["zip"]):
+                        row["layout_task"] = task
+                for pick in result["shortlist"]+result["screening_shortlist"]:
+                    if (pick["address"],pick["city"],pick["zip"]) == (task["address"],task["city"],task["zip"]):
+                        pick["next_action"] += "; "+task["next_action"]
+        except Exception as exc:
+            auxiliary_errors.append({"key":"layout_research_queue","error":type(exc).__name__,"detail":str(exc)})
     if "watchlist_snapshot" in payload and "scanned_at" in payload:
         result["watchlist_preview"] = sheet_preview(result,config,payload["watchlist_snapshot"],payload["scanned_at"])
         if "listing_status" in payload["watchlist_snapshot"]:
