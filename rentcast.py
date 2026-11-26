@@ -12,13 +12,11 @@ def normalize(record, checked_on):
     raw = str(record.get("status") or "").casefold()
     status = {"active":"active", "inactive":"off_market"}.get(raw, "unknown")
     seen = record.get("lastSeenDate")
-    if status == "active":
-        try:
-            age = (checked_on - date.fromisoformat(seen[:10])).days
-            if not 0 <= age <= 1:
-                status = "unknown"
-        except (TypeError, ValueError):
-            status = "unknown"
+    try:
+        age = (checked_on - date.fromisoformat(seen[:10])).days
+    except (TypeError, ValueError):
+        age = None
+    # Provider status is not independent MLS verification.
     beds = record.get("bedrooms")
     if type(beds) is float and beds.is_integer():
         beds = int(beds)
@@ -30,7 +28,10 @@ def normalize(record, checked_on):
             "estimated_paying_beds":beds, "bathrooms":record.get("bathrooms"),
             "square_feet":record.get("squareFootage"), "asking_price":record.get("price"),
             "status":status, "provider_status":raw, "checked_on":checked_on.isoformat(),
-            "last_seen":seen, "days_on_market":record.get("daysOnMarket"),
+            "last_seen":seen, "provider_last_seen_age_days":age,
+            "availability_requires_verification":True,
+            "listing_type":record.get("listingType"),
+            "hoa":record.get("hoa"), "days_on_market":record.get("daysOnMarket"),
             "source_url":BASE + "/" + quote(identifier, safe="") if isinstance(identifier,str) and identifier else None,
             "listing_url":None, "source":"RentCast", "mls_number":record.get("mlsNumber")}
 
