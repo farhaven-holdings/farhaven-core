@@ -1,0 +1,46 @@
+name: RentCast one-call smoke test
+on:
+  push:
+    branches: ['foundation/deal-screening']
+    paths: ['.github/workflows/rentcast-smoke.yml']
+permissions:
+  contents: read
+concurrency:
+  group: rentcast-smoke
+  cancel-in-progress: false
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    if: github.run_attempt == 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify credential and one live listing response
+        env:
+          RENTCAST_API_KEY: ${{ secrets.RENTCAST_API_KEY }}
+        run: |
+          python - <<'PY'
+          import json
+          from datetime import date
+          from pathlib import Path
+          from rentcast import fetch_page
+          from run import run
+
+          # Exactly one requested API call, no retries. No key or raw listings in logs.
+          page = fetch_page("Warren", remaining_calls=1, limit=5)
+          assert page["remaining_calls"] == 0
+          assert len(page["properties"]) <= 5
+          config = json.loads(Path("config.json").read_text())
+          output = run(page, config, date.today())
+          print(json.dumps({
+              "api_response": "success",
+              "returned_count": output["fetched_count"],
+              "discovery_counts": output["discovery_counts"],
+              "total_count": page["total_count"],
+              "has_more": page["has_more"],
+              "underwriting": "not attempted without costs and lender terms"
+          }))
+          PY
