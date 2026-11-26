@@ -15,13 +15,17 @@ from optimize_deal import optimize, improvement_queue, capacity_review
 from enrich_listings import merge_evidence
 from validate_config import validate_config, validate_catalog
 from refinance import refinance
+from zillow_adapter import normalize_search
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
         rehab_catalog = json.loads(Path(__file__).with_name('rehab_rates.json').read_text())
     validate_config(config)
     validate_catalog(rehab_catalog)
-    enrichment = merge_evidence(payload["properties"],payload.get("evidence",[]),as_of)
+    properties = list(payload.get("properties",[]))
+    if "zillow_search" in payload:
+        properties.extend(normalize_search(payload["zillow_search"],as_of,payload.get("zillow_active_filter") is True)["properties"])
+    enrichment = merge_evidence(properties,payload.get("evidence",[]),as_of)
     rows = filter_listings(enrichment["properties"], config, as_of)
     preview_rows = []
     for row in rows:
@@ -57,7 +61,7 @@ def run(payload, config, as_of, rehab_catalog=None):
         row["improvement_scenarios"] = optimize(p, inputs, row, config)
         row["capacity_research"] = capacity_review(p, inputs, row, config)
     return {"as_of":as_of.isoformat(), "config_version":config["version"],
-            "fetched_count":len(payload["properties"]),
+            "fetched_count":len(properties),
             "enrichment_errors":enrichment["errors"],
             "discovery_counts":dict(Counter(r["status"] for r in rows)),
             "discovery_reasons":dict(Counter(r["reason"] for r in rows)),
