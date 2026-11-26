@@ -14,6 +14,7 @@ def bath(level,fit="acceptable",**kw):
         "resident_use":"shared home","access_route":"shared corridor",
         "remaining_common_space":"living and dining retained","remaining_bedrooms":"four retained",
         "dimensions_and_clearances":"concept dimensions; verify actual clearances",
+        "remaining_space_design":"rectangular retained living room, shared door access and seating; no leftover recess",
         "construction_approach":"partition near plumbing","alternatives_considered":"no change and other levels",
         "preserves_paying_rooms":True,"preserves_essential_common_space":True,"usable_resident_access":True,
         "shared_access":True,"level":level,"level_comparison":"two bedrooms each floor; compare both floors and no change",
