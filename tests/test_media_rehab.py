@@ -81,7 +81,7 @@ class MediaRehabTests(unittest.TestCase):
         r=estimate_rehab([item],RATES,0)
         self.assertEqual(r["total_high"],700)
         self.assertEqual(r["priced_items"][0]["contractor"],"Joe M Bazzoun")
-        self.assertIn("20 mil",next(x["evidence"] for x in RATES["rates"] if x["id"]=="joe_lvp_installed"))
+        self.assertEqual(next(x["specifications"]["wear_layer_mil"] for x in RATES["rates"] if x["id"]=="joe_lvp_installed"),22)
 
     def test_choose_contractor_without_code_changes(self):
         import copy
