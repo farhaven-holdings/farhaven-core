@@ -3,8 +3,14 @@ from analyze_layout import assess_practicality
 from optimize_deal import improvement_queue
 from test_pipeline import CONFIG
 
+def geometry(kind="bathroom"):
+    return {"units":"ft","measurement_source":"synthetic fixture","before":[[0,0,10,10]],"new_room":"new",
+            "after":[{"name":"new","kind":kind,"rectangles":[[0,0,10,5]],"access":"shared hall"},
+                     {"name":"remaining","kind":"living","rectangles":[[0,5,10,5]],"access":"living entry"}],
+            "image_frame":{"x":.1,"y":.1,"width":.3,"height":.6}}
+
 def bath(level,fit="acceptable",**kw):
-    return {"added_full_bathrooms":1,"practicality":{
+    return {"added_full_bathrooms":1,"geometry":geometry(),"practicality":{
         "resident_use":"shared home","access_route":"shared corridor",
         "remaining_common_space":"living and dining retained","remaining_bedrooms":"four retained",
         "dimensions_and_clearances":"concept dimensions; verify actual clearances",
