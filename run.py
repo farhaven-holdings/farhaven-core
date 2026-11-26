@@ -16,6 +16,7 @@ from enrich_listings import merge_evidence
 from validate_config import validate_config, validate_catalog
 from refinance import refinance
 from zillow_adapter import normalize_search
+from watchlist_plan import sheet_preview
 
 def run(payload, config, as_of, rehab_catalog=None):
     if rehab_catalog is None:
@@ -60,7 +61,7 @@ def run(payload, config, as_of, rehab_catalog=None):
         row["refinance_scenarios"] = [refinance(x.get("acquisition",{}),x.get("exit_terms",{}),config) for x in p.get("refinance_scenarios",[])]
         row["improvement_scenarios"] = optimize(p, inputs, row, config)
         row["capacity_research"] = capacity_review(p, inputs, row, config)
-    return {"as_of":as_of.isoformat(), "config_version":config["version"],
+    result = {"as_of":as_of.isoformat(), "config_version":config["version"],
             "fetched_count":len(properties),
             "enrichment_errors":enrichment["errors"],
             "discovery_counts":dict(Counter(r["status"] for r in rows)),
@@ -72,6 +73,9 @@ def run(payload, config, as_of, rehab_catalog=None):
             "screening_candidate_count":len(preview_rows),
             "qualification_counts":dict(Counter(s["qualification"] for r in rows for s in r["scenarios"])),
             "shortlist":shortlist(rows, config), "rows":rows}
+    if "watchlist_snapshot" in payload and "scanned_at" in payload:
+        result["watchlist_preview"] = sheet_preview(result,config,payload["watchlist_snapshot"],payload["scanned_at"])
+    return result
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
