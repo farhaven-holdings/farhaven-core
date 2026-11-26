@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: '22'
       - name: Apps Script backend and frontend syntax
-        run: node --test dashboard/tests/dashboard.test.cjs
+        run: node --test dashboard/tests/dashboard.test.cjs dashboard/tests/deploy.test.mjs
       - name: Browser interaction and responsive acceptance
         run: |
           npm install --no-save --no-package-lock playwright@1.51.1
@@ -28,3 +28,27 @@ jobs:
         with:
           name: dashboard-previews
           path: dashboard/previews/*.png
+
+  deploy:
+    name: Publish existing private Apps Script deployment
+    needs: dashboard
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: farhaven-apps-script-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Deploy tested main to existing URL and verify version
+        env:
+          APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+          APPS_SCRIPT_DEPLOYMENT_ID: ${{ secrets.APPS_SCRIPT_DEPLOYMENT_ID }}
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          GH_TOKEN: ${{ github.token }}
+        run: node dashboard/deploy.mjs
