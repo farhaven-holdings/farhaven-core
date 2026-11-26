@@ -6,18 +6,24 @@ import json
 from pathlib import Path
 from filter_deals import filter_listings
 from analyze_deal import analyze
+from scenarios import generate, shortlist
 
 def run(payload, config, as_of):
     rows = filter_listings(payload["properties"], config, as_of)
     for row in rows:
         p = row["property"]
-        row["scenarios"] = ([analyze(p, s, config) for s in p.get("scenarios", [])]
-                            if row["status"] == "candidate" else [])
+        if row["status"] != "candidate":
+            row["scenarios"] = []
+            continue
+        inputs = p.get("scenarios") or generate(p, config)
+        row["scenarios"] = [analyze(p, s, config) for s in inputs]
+        if not inputs:
+            row["underwriting_status"] = "missing_cost_or_financing_inputs"
     return {"as_of":as_of.isoformat(), "config_version":config["version"],
             "fetched_count":len(payload["properties"]),
             "discovery_counts":dict(Counter(r["status"] for r in rows)),
             "qualification_counts":dict(Counter(s["qualification"] for r in rows for s in r["scenarios"])),
-            "rows":rows}
+            "shortlist":shortlist(rows, config), "rows":rows}
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
