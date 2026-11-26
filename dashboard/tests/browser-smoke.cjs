@@ -39,9 +39,11 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  const dataUrl='data:text/html;charset=utf-8,'+encodeURIComponent(html);await page.goto(dataUrl);await page.getByText('3 of 3 properties').waitFor();
  await page.locator('#dealCards .listing').first().waitFor();assert.equal(await page.locator('#dealCards .listing').count(),3);
  assert.equal(await page.evaluate(()=>window.mapRequests.length),0,'default Cards must not call map services');
- assert.equal(await page.locator('#research').evaluate(n=>n.open),false);
- await page.locator('#research summary').click();await page.locator('#guidance').waitFor({state:'visible'});
- assert.match(await page.locator('#guidance').textContent(),/require verification/);await page.locator('#research summary').click();
+ assert.equal(await page.getByRole('heading',{level:1,name:'Deal Watchlist',exact:true}).count(),1);
+ assert.equal(await page.locator('#research,#researchLabel,#guidance,.research-popover').count(),0,'technical guidance must not render on the dashboard');
+ assert.equal(await page.getByText('Historical replay preview; status, rent, rehab and funding require verification.',{exact:true}).count(),0);
+ assert.equal(await page.locator('.intro').textContent(),'Detroit-area investment opportunities · Estimated returns require verification.');
+ assert.ok(await page.locator('#dealCards .listing-status').first().isVisible(),'property-level availability remains visible');
  assert.equal(await page.evaluate(()=>typeof window.google.script.run.setFavorite),'undefined','fixture must reproduce missing new RPC');
  await page.waitForFunction(()=>{const image=document.querySelector('#dealCards .listing:first-child .photo-stage img');return image&&image.complete&&image.naturalWidth>0;});
  await page.locator('#dealCards .listing').nth(2).locator('.photo-fallback').waitFor({state:'visible'});

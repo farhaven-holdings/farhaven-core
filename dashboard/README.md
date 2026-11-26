@@ -32,3 +32,6 @@ Cards remain default. The same filters, ranking, favorites and current owner sta
 
 ### Release recovery
 A successful deployment PUT may be followed by an inconsistent version readback. A failed release is not proof that the old version remains live. The next run checks the deployed immutable code and owner-only access before any mutation; if already current, it verifies and exits without writing. If HEAD is staged but not deployed, it searches bounded version history for a previously created Farhaven release with exact source and manifest, then reuses that immutable version. A promotion sends one PUT, followed by bounded GET-only verification with observed version and URL/access comparison diagnostics; an unexpected version or changed URL/execution/access fails closed. Never repeat a promotion request solely because an immediate readback is stale. No API response bodies, secrets, or source are logged.
+
+### V4.1 — Watchlist naming and simpler header
+The user-facing page and browser title are now Deal Watchlist. The research-preview chip and disclosure are removed. Underwriting estimates and listing-status labels remain explicit; raw historical guidance remains in the existing sheet and backend response, not rendered in the header. Existing project, URL, deployment, owner state and sheet are unchanged.
