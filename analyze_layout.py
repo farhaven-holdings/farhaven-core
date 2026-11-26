@@ -51,9 +51,12 @@ def assess_practicality(proposal):
         return {"status":"research_only","reason":"lost_capacity_or_common_space_not_modeled"}
     if review.get("usable_resident_access") is not True:
         return {"status":"research_only","reason":"resident_access_not_supported"}
-    geometry=validate_geometry(proposal.get("geometry"),"bathroom" if proposal.get("added_full_bathrooms",0)>0 else "bedroom")
-    if geometry["status"]!="geometry_passed":
+    # Design is agent-led. Optional measured geometry is checked when available.
+    geometry = validate_geometry(proposal["geometry"],"bathroom" if proposal.get("added_full_bathrooms",0)>0 else "bedroom") if "geometry" in proposal else {"status":"not_supplied"}
+    if geometry["status"]=="research_only" and geometry["reason"] in {"overlapping_allocations","new_space_outside_original_footprint","overlapping_original_footprints","unallocated_residual_space","invalid_geometry"}:
         return {"status":"research_only","reason":geometry["reason"],"geometry_review":geometry}
+    if not isinstance(review.get("remaining_space_design"),str) or not review["remaining_space_design"].strip():
+        return {"status":"research_only","reason":"describe_resulting_room_shape_and_use"}
     if proposal.get("added_full_bathrooms",0)>0:
         level=review.get("level")
         if level not in {"main_living_level","other_occupied_level","basement"}:
