@@ -26,6 +26,10 @@ def analyze(property_data, scenario, config):
     market = market_for(property_data.get("city"), config)
     beds = property_data.get("legal_paying_beds")
     listed = property_data.get("bedrooms")
+    bed_basis = "verified_legal_paying_beds"
+    if beds is None and property_data.get("estimated_paying_beds") is not None:
+        beds = property_data["estimated_paying_beds"]
+        bed_basis = "estimated_capacity_unverified"
     if type(beds) is not int or type(listed) is not int or not 1 <= beds <= listed:
         return incomplete("legal_paying_bed_count_unverified")
     fixed = scenario.get("fixed_owner_rent")
@@ -56,10 +60,11 @@ def analyze(property_data, scenario, config):
         return incomplete("invalid_cash_invested")
     cf = pre_debt_cash - debt
     coc = cf * 12 / cash
+    noi_yield = noi * 12 / total
     yield_ = pre_debt_cash * 12 / total
     passes = cf > config["min_monthly_cash_flow"] and coc >= config["min_cash_on_cash"]
     if scenario.get("investor_required") is True:
-        passes = passes and yield_ >= config["investor_pre_debt_yield"]
+        passes = passes and noi_yield >= config["investor_pre_debt_yield"]
     asking = property_data.get("asking_price")
     if not number(asking) or asking <= 0:
         return incomplete("asking_price_unverified")
@@ -73,12 +78,18 @@ def analyze(property_data, scenario, config):
     return {
         "qualification":qualification, "financial_thresholds_met":passes,
         "buy_ready":False, "price_status":"proposed_not_accepted" if negotiated else "asking_or_above",
-        "price":price, "rehab":scenario["rehab"], "paying_beds":beds,
+        "price":price, "rehab":scenario["rehab"], "paying_beds":beds, "bed_basis":bed_basis,
+        "funding":scenario.get("lender") if loan else "all_cash", "loan_amount":loan,
+        "annual_interest_rate":rate, "loan_term_years":years,
+        "closing_costs":scenario["closing_costs"], "holding_costs":scenario["holding_costs"],
+        "other_upfront":scenario["other_upfront"],
         "operator_gross":gross, "owner_rent":round(owner_rent, 2), "rent_basis":rent_basis,
         "monthly_reserve":round(reserve, 2), "monthly_other_expenses":round(monthly_expenses, 2),
         "monthly_debt":round(debt, 2), "monthly_noi_before_reserve":round(noi, 2),
         "net_monthly_cash_flow":round(cf, 2), "total_project_cost":round(total, 2),
         "cash_invested":round(cash, 2), "cash_on_cash":round(coc, 6),
-        "pre_debt_yield_after_reserve":round(yield_, 6),
-        "assumptions":f"Preliminary; {rent_basis}; reserve {config['reserve_rate']:.0%} of owner rent; price {'proposed, not accepted' if negotiated else 'asking or above'}.",
+        "pre_debt_noi_yield":round(noi_yield, 6), "pre_debt_yield_after_reserve":round(yield_, 6),
+        "cash_flow_gap":round(max(0, config["min_monthly_cash_flow"] - cf), 2),
+        "coc_gap":round(max(0, config["min_cash_on_cash"] - coc), 6),
+        "assumptions":f"Preliminary; {rent_basis}; {bed_basis}; reserve {config['reserve_rate']:.0%} of owner rent; price {'proposed, not accepted' if negotiated else 'asking or above'}.",
     }
