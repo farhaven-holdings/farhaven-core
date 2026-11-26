@@ -52,9 +52,10 @@ def improvement_queue(rows, config):
                    if x["after"].get("qualification") in {"qualified","near_hit","negotiation_review"}]
         if not passing:
             continue
-        main_baths = [x for x in passing if x.get("added_full_bathrooms",0)>0 and x.get("practicality",{}).get("level")=="main_living_level"]
-        if main_baths:
-            passing = [x for x in passing if not x.get("added_full_bathrooms",0) or x.get("practicality",{}).get("level")=="main_living_level"]
+        bath_options = [x for x in passing if x.get("added_full_bathrooms",0)>0]
+        if bath_options:
+            best_fit = max(x["practicality"]["preference"] for x in bath_options)
+            passing = [x for x in passing if not x.get("added_full_bathrooms",0) or x["practicality"]["preference"]==best_fit]
         best = max(passing,key=lambda x: (x["case"]=="downside",
                                           -x["after"]["discount_required"],
                                           x["after"]["net_monthly_cash_flow"],
@@ -62,7 +63,7 @@ def improvement_queue(rows, config):
         p = row["property"]
         picks.append({"address":p["address"],"city":p["city"],"zip":p["zip"],
                       "asking_price":p["asking_price"],"listing_url":p.get("listing_url"),
-                      "improvement":best,"publication_allowed":False})
+                      "improvement":best,"bathroom_alternatives":bath_options,"publication_allowed":False})
     return sorted(picks,key=lambda x:(x["improvement"]["after"]["net_monthly_cash_flow"],
                                       x["improvement"]["after"]["cash_on_cash"]),reverse=True)
 
