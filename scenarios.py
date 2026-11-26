@@ -52,6 +52,8 @@ def shortlist(rows, config):
         baseline = next((s for s in ask_cases if s["funding"] == best["funding"]), None)
         passing = [s for s in eligible if s["financial_thresholds_met"] and s["funding"] == best["funding"]]
         target = min(passing, key=lambda s: s["discount_required"]) if passing else None
+        preferred_cases = [s for s in passing if s["cash_on_cash"] >= config["preferred_cash_on_cash"]]
+        preferred = min(preferred_cases, key=lambda s: s["discount_required"]) if preferred_cases else None
         picks.append({"address":row["property"]["address"],
                       "city":row["property"]["city"], "zip":row["property"]["zip"],
                       "source_url":row["property"]["source_url"],
@@ -60,5 +62,6 @@ def shortlist(rows, config):
                       "owner_status":row["property"].get("owner_status","New"),
                       "scenario":best, "asking_price_scenario":baseline,
                       "highest_tested_qualifying_price":target["price"] if target else None,
+                      "preferred_return_scenario":preferred,
                       "next_action":"verify seller flexibility and assumptions" if best["discount_required"] else "verify underwriting assumptions"})
     return sorted(picks, key=lambda p: preference(p["scenario"]), reverse=True)[:config["shortlist_limit"]]
