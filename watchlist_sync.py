@@ -8,6 +8,7 @@ import json
 from filter_deals import property_key
 from watchlist_plan import owner_snapshot
 from publication import arithmetic_ok
+from audit_trail import sheet_evidence,fingerprint
 
 # The current native workbook is formula-driven. Keep its existing formulas.
 DEALS_FORMULA_COLUMNS={21,28,29,30,31,32,33,37,38,52,53,54,58,59,60,66,68,69}
@@ -86,6 +87,12 @@ def plan_writes(result,config,snapshot,scanned_at):
             occupied.add(row);locations[pid]=row
         if not all(isinstance(at(deals[row-1],c),str) and at(deals[row-1],c).startswith("=") for c in DEALS_FORMULA_COLUMNS):
             return {"ready":False,"reason":"deals_formulas_missing","updates":[]}
+        records=[r for row_data in result["rows"] if property_key(row_data["property"])==key for r in row_data.get("calculation_records",[]) if r["calculation_id"]==s.get("calculation_id")]
+        if len(records)!=1 or records[0]["calculation_id"]!=fingerprint({k:v for k,v in records[0].items() if k!="calculation_id"}) or records[0]["config_hash"]!=fingerprint(config):
+            return {"ready":False,"reason":"missing_or_invalid_calculation_record","updates":[]}
+        record=records[0]
+        if record["results"]!={k:v for k,v in s.items() if k!="calculation_id"}:
+            return {"ready":False,"reason":"calculation_record_result_mismatch","updates":[]}
         # Use actual asking-price case for base assumptions; recommendation is in Financing Options.
         base=pick.get("asking_price_scenario")
         if not base or base["price"]!=p["asking_price"] or not arithmetic_ok(base,config):
@@ -110,6 +117,8 @@ def plan_writes(result,config,snapshot,scanned_at):
               49:s["funding"],50:"REVIEW - "+s["qualification"],61:"Not reviewed",62:"Heuristic only",
               70:pick["owner_status"]}
         if p.get("bathrooms") is not None: data[8]=p["bathrooms"]
+        if not all(c in DEALS_EXPECTED or c in {10,11,15} for c in data):
+            raise AssertionError("Unexpected Deals input column")
         if any(c in DEALS_FORMULA_COLUMNS for c in data):
             raise AssertionError("Formula overwrite")
         updates.extend(cell("Deals",row,c,v) for c,v in data.items())
@@ -127,7 +136,7 @@ def plan_writes(result,config,snapshot,scanned_at):
              f"=D{i}*L{i}",f"=D{i}+E{i}+F{i}-N{i}",f"=IF(N{i}=0,0,IF(M{i}=0,N{i}/360,-PMT(M{i}/12,360,N{i})))",
              f"=G{i}-H{i}/12-I{i}/12-J{i}-G{i}*K{i}-P{i}",f"=IF(O{i}>0,Q{i}*12/O{i},\"\")",
              "Illustrative - confirm lender" if s["loan_amount"] else "Cash - verify funds",
-             "PRELIMINARY","RECOMMENDED",pick["next_action"],pick["listing_url"]]
+             "PRELIMINARY","RECOMMENDED",pick["next_action"],sheet_evidence(record,pick["listing_url"])]
         updates.extend(cell("Financing Options",i,c,v,formula=c in {14,15,16,17,18}) for c,v in enumerate(fin,1))
     # Best is a formula view. Only B and P are written, never A or C:O.
     for j in range(max(len(pids),len(snapshot["best"])-1)):
