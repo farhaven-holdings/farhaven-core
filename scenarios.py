@@ -31,6 +31,11 @@ def generate(property_data, config):
 
 def shortlist(rows, config):
     """One result per property. Preliminary, not a purchase or publication decision."""
+    def preference(s):
+        return ({"qualified":2, "near_hit":1, "near_target":0}[s["qualification"]],
+                s["cash_on_cash"] >= config["preferred_cash_on_cash"],
+                s["rehab"] <= config["preferred_rehab_max"],
+                s["net_monthly_cash_flow"], -s["cash_invested"])
     picks = []
     for row in rows:
         if row["status"] != "candidate":
@@ -41,16 +46,12 @@ def shortlist(rows, config):
         eligible = [s for s in scenarios if s["qualification"] in {"qualified", "near_hit", "near_target"}]
         if not eligible:
             continue
-        def preference(s):
-            return ({"qualified":2, "near_hit":1, "near_target":0}[s["qualification"]],
-                    s["cash_on_cash"] >= config["preferred_cash_on_cash"],
-                    s["rehab"] <= config["preferred_rehab_max"],
-                    s["net_monthly_cash_flow"], -s["cash_invested"])
         best = max(eligible, key=preference)
         picks.append({"address":row["property"]["address"],
                       "city":row["property"]["city"], "zip":row["property"]["zip"],
                       "source_url":row["property"]["source_url"],
+                      "listing_url":row["property"].get("listing_url"),
                       "asking_price":row["property"]["asking_price"],
                       "owner_status":row["property"].get("owner_status","New"),
                       "scenario":best})
-    return sorted(picks, key=lambda p: preference(p["scenario"]), reverse=True)
+    return sorted(picks, key=lambda p: preference(p["scenario"]), reverse=True)[:config["shortlist_limit"]]
