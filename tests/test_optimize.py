@@ -59,3 +59,26 @@ class OptimizeTests(unittest.TestCase):
     def test_offmarket_no_optimization(self):
         p=test_property(status="off_market",layout_proposals=[PROPOSAL])
         self.assertFalse(run({"properties":[p]},CONFIG,TODAY)["improvement_queue"])
+
+    def test_large_house_enters_capacity_research_without_claiming_extra_bed(self):
+        p=test_property(square_feet=1800)
+        out=run({"properties":[p]},CONFIG,TODAY)
+        pick=out["capacity_research_queue"][0]
+        self.assertEqual(pick["scenario"]["owner_rent_if_extra_paying_room"],3000)
+        self.assertGreater(pick["scenario"]["maximum_extra_cash_spend_at_target_coc"],5000)
+        self.assertFalse(pick["publication_allowed"])
+        self.assertFalse(out["improvement_queue"])
+        self.assertFalse(out["shortlist"])
+
+    def test_small_house_no_unsourced_capacity_research(self):
+        p=test_property(square_feet=1000)
+        self.assertFalse(run({"properties":[p]},CONFIG,TODAY)["capacity_research_queue"])
+
+    def test_description_can_trigger_capacity_research(self):
+        p=test_property(square_feet=1000,description="Bonus room off the hall")
+        self.assertTrue(run({"properties":[p]},CONFIG,TODAY)["capacity_research_queue"])
+
+    def test_fixed_rent_no_speculative_increase(self):
+        p=test_property(square_feet=1800,scenarios=[scenario(rehab=20000,
+                 fixed_owner_rent=2400,rent_source="test master lease")])
+        self.assertFalse(run({"properties":[p]},CONFIG,TODAY)["capacity_research_queue"])
