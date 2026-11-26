@@ -63,3 +63,8 @@ Use `python prepare_run.py scan.json --output run-report.json` after fetching no
 `media_intake.register_image` accepts materialized authorized PNG/JPEG bytes from Drive, Dropbox, uploads, MLS exports, accessible galleries or Library. Retain the original source reference and image digest; an observation must match the digest when available. A header check is not image inspection, and a partial collage must not set media_inventory_complete. Agent vision still supplies direct observations. Unknown repair quantities/costs stay unpriced; conversion proposals are conditional. The historical Beechwood screenshot and Prospect floor plan were exercised locally; neither proves current availability or a complete rent-ready scope.
 
 Unattended acceptance requires actual scheduled runs with checked GitHub revision, regression output, complete status coverage, exact input/output artifact, preserved owner status, and native sheet readback. Shadow mode does not rerank BEST or send deal alerts. If runtime cannot access GitHub, Python, Sheets, listing sources or media, record the precise blocker and preserve production state. No paid RentCast calls without a durable verified quota ledger.
+
+
+## Current canonical watchlist
+
+See [WATCHLIST.md](WATCHLIST.md) for the owner-authorized master cutover and shadow write lock. Historical replay snapshots do not authorize writes to the master.

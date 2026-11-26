@@ -27,7 +27,7 @@ def prepare_test_replay():
     assert len(plan["expected_candidates"])>0
     requests=batch_requests(plan,SHEETS,snapshot)
     by_key={x["key"]:x for x in result["candidate_ledger"]}
-    return {"test_workbook_id":TEST_ID,"historical_replay":True,"plan":plan,"requests":requests,
+    return {"test_workbook_id":TEST_ID,"historical_replay":True,"live_apply_allowed":False,"plan":plan,"requests":requests,
             "refreshed":[{"address":by_key[e["key"]]["address"],"condition":by_key[e["key"]]["execution_risk"]["condition"],"stage":by_key[e["key"]]["stage"],"expected":e} for e in plan["expected_candidates"]]}
 
 if __name__=="__main__":

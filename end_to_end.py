@@ -20,7 +20,9 @@ from candidate_sync import plan_candidate_writes, verify_candidate_readback, pla
 from watchlist_plan import owner_snapshot
 from watchlist_sync import batch_requests, cell, at, populated, FINANCE_HEADER
 
+# Frozen historical fixture identifier; never use it as a live write authorization.
 TEST_ID='1TWkwM9AneI_1ueeb6y4EbbbkWyQb9m6itDNV60c5Sjw'
+MASTER_ID=TEST_ID
 SHEETS={'Deals':101,'Financing Options':104,'Scan Log':105}
 
 def now():return datetime.now(timezone.utc).isoformat()
@@ -103,7 +105,7 @@ def verify(plan,deals,finance):
 class GoogleSheets:
     """Direct authorized API transport; never uses a ChatGPT tool or model."""
     def __init__(self,spreadsheet_id,token):
-        if spreadsheet_id!=TEST_ID:raise ValueError('Only explicitly approved test workbook allowed')
+        if spreadsheet_id!=MASTER_ID:raise ValueError('Only canonical master readback allowed; retired workbooks are not targets')
         self.base='https://sheets.googleapis.com/v4/spreadsheets/'+spreadsheet_id;self.token=token
     def values(self,r,render='UNFORMATTED_VALUE'):
         return http_json(self.base+'/values/'+quote(r,safe='')+'?'+urlencode({'valueRenderOption':render}),self.token).get('values',[])
@@ -111,13 +113,15 @@ class GoogleSheets:
     def pad(rows,n,width):return [(list(r)+[None]*width)[:width] for r in rows]+[[None]*width for _ in range(max(0,n-len(rows)))]
     def snapshot(self):
         return make_snapshot(self.pad(self.values('Deals!A1:BR400','FORMULA'),400,70),self.pad(self.values("'BEST OPPORTUNITIES'!A4:P150"),147,16),self.pad(self.values("'Financing Options'!A1:W200",'FORMULA'),200,23))
-    def apply(self,requests):return http_json(self.base+':batchUpdate',self.token,{'requests':requests})
+    def apply(self,requests):
+        raise PermissionError('Master is in shadow acceptance mode; native live writes disabled')
     def readback(self):return self.values('Deals!A1:BR400'),self.values("'Financing Options'!A1:W200")
     def log(self,values):
         return self.apply([{'appendCells':{'sheetId':SHEETS['Scan Log'],'rows':[{'values':[{'userEnteredValue':{'numberValue':v} if type(v) in (int,float) else {'stringValue':str(v)}} for v in values]}],'fields':'userEnteredValue'}}])
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--checkpoint',type=Path,required=True);p.add_argument('--snapshot',type=Path);p.add_argument('--out',type=Path,required=True);p.add_argument('--config',type=Path,default=Path(__file__).with_name('config.json'));p.add_argument('--provider-url');p.add_argument('--rentcast-ledger',type=Path);p.add_argument('--rentcast-cycle');p.add_argument('--max-calls',type=int);p.add_argument('--spreadsheet-id',default=TEST_ID);p.add_argument('--write',action='store_true');p.add_argument('--as-of');p.add_argument('--validator',type=Path,default=Path(__file__).with_name('scripts')/'validate_watchlist.py');a=p.parse_args()
+    if a.write:raise SystemExit('Former test workbook is now master; live writes disabled during shadow acceptance')
     c=json.loads(a.config.read_text());d=date.fromisoformat(a.as_of) if a.as_of else datetime.now(timezone.utc).date()
     provider=None
     if a.provider_url and a.rentcast_ledger:raise SystemExit('Select exactly one live provider')

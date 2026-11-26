@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v15",
+  "version": "2026-11-26.v16",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -316,5 +316,11 @@
     "cosmetic_rehab_max": 10000,
     "moderate_rehab_max": 20000,
     "unknown_condition_tier": 3
+  },
+  "watchlist": {
+    "canonical_spreadsheet_id": "1TWkwM9AneI_1ueeb6y4EbbbkWyQb9m6itDNV60c5Sjw",
+    "retired_spreadsheet_id": "1OTdmnO-JEY3KsLXBw1_OFsAbKOkkAY50nZJq4j4UqQw",
+    "mode": "shadow_read_only",
+    "live_writer_enabled": false
   }
 }
