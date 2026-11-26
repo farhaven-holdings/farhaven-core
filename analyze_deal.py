@@ -33,6 +33,17 @@ def analyze(property_data, scenario, config):
         bed_basis = "estimated_capacity_unverified"
     if type(beds) is not int or type(listed) is not int or not 1 <= beds <= listed:
         return incomplete("legal_paying_bed_count_unverified")
+    operator = scenario.get("operator_model")
+    residents = beds
+    if operator is not None:
+        if operator != "sober_living_explicit" or property_data.get("city","").strip().casefold() != "detroit" or property_data.get("zip") not in config.get("sober_living_review_zips",[]):
+            return incomplete("operator_model_outside_verified_scope")
+        residents = scenario.get("paying_residents")
+        capacity = property_data.get("legal_paying_residents")
+        if type(residents) is not int or type(capacity) is not int or not 1 <= residents <= capacity or not property_data.get("legal_capacity_source"):
+            return incomplete("sober_living_capacity_unverified")
+        if not number(scenario.get("resident_rate")) or not number(scenario.get("operator_share")) or not 0 < scenario["operator_share"] <= 1 or not scenario.get("operator_terms_source"):
+            return incomplete("operator_terms_unverified")
     fixed = scenario.get("fixed_owner_rent")
     if fixed is not None:
         if not number(fixed) or not scenario.get("rent_source"):
@@ -40,6 +51,10 @@ def analyze(property_data, scenario, config):
         owner_rent = fixed
         gross = None
         rent_basis = "fixed_owner_rent"
+    elif operator == "sober_living_explicit":
+        gross = residents * scenario["resident_rate"]
+        owner_rent = gross * scenario["operator_share"]
+        rent_basis = "sourced_sober_living_terms"
     else:
         if market is None:
             return incomplete("market_rate_unverified")
@@ -86,6 +101,7 @@ def analyze(property_data, scenario, config):
         "discount_fraction_of_ask":round(max(0,discount)/asking,6),
         "seller_flexibility_evidence":bool(scenario.get("negotiation_evidence")),
         "rehab":scenario["rehab"], "paying_beds":beds, "bed_basis":bed_basis,
+        "paying_residents":residents,"operator_model":operator or "independent_living_default",
         "funding":scenario.get("lender") if loan else "all_cash", "loan_amount":loan,
         "funding_key":scenario.get("funding_key") or (f"{scenario.get('lender')}|{loan/price:.8f}|{rate}|{years}|{scenario.get('minimum_loan')}|{scenario['closing_costs']}" if loan else "all_cash"),
         "minimum_loan":scenario.get("minimum_loan") if loan else None,
