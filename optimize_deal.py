@@ -36,7 +36,7 @@ def optimize(p, inputs, row, config):
             continue
         for base in inputs:
             conversion = evaluate_conversion(p,base,proposal,config)
-            if conversion["status"] == "conditional_layout_review":
+            if conversion["status"] == "conditional_layout_review" and conversion["practicality"]["status"] == "conditional_practical_option":
                 result.append({"kind":"layout_conversion","case":"conditional",
                                **conversion,"publication_allowed":False,
                                "next_action":"verify legal capacity, contractor cost and operator acceptance"})
@@ -52,6 +52,9 @@ def improvement_queue(rows, config):
                    if x["after"].get("qualification") in {"qualified","near_hit","negotiation_review"}]
         if not passing:
             continue
+        main_baths = [x for x in passing if x.get("added_full_bathrooms",0)>0 and x.get("practicality",{}).get("level")=="main_living_level"]
+        if main_baths:
+            passing = [x for x in passing if not x.get("added_full_bathrooms",0) or x.get("practicality",{}).get("level")=="main_living_level"]
         best = max(passing,key=lambda x: (x["case"]=="downside",
                                           -x["after"]["discount_required"],
                                           x["after"]["net_monthly_cash_flow"],
