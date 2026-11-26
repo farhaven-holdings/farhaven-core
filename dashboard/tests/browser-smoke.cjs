@@ -3,11 +3,14 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  const ctx=vm.createContext({});vm.runInContext(fs.readFileSync(path.join(__dirname,'../Code.gs'),'utf8'),ctx);const html=vm.runInContext('APP_HTML',ctx);
  const browser=await chromium.launch({headless:true});try{
  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
- const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(()=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ // Deterministic synthetic image: no real listing requests or external dependencies.
+ await page.route('https://images.example.test/**',route=>route.request().url().endsWith('/ok.jpg')?route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#dfe9e3"/><path d="M80 85L160 30l80 55v80H80Z" fill="#859a90"/><path d="M148 165v-49h24v49" fill="#dfe9e3"/><text x="160" y="18" text-anchor="middle" font-size="12" fill="#173b32">Synthetic photo fixture</text></svg>'}):route.abort());
+ await page.addInitScript(()=>{
   const deals=[
-    {id:'P1',address:'123 Maple Street',city:'Taylor',zip:'48180',beds:4,baths:2,availability:'Unverified',stage:'REVIEW',decision:'REVIEW - qualifies at ask',ownerStatus:'New',ask:124900,target:124900,rehab:0,cash:32000,cf:1656,coc:.488,rent:3200,confidence:'Synthetic preview only',next:'Verify condition and operator terms.',rank:1,archived:false,url:'https://example.com/property',gate:'NEEDS PROOF'},
+    {id:'P1',address:'123 Maple Street',city:'Taylor',zip:'48180',beds:4,baths:2,availability:'Unverified',stage:'REVIEW',decision:'REVIEW - qualifies at ask',ownerStatus:'New',ask:124900,target:124900,rehab:0,cash:32000,cf:1656,coc:.488,rent:3200,confidence:'Synthetic preview only',next:'Verify condition and operator terms.',rank:1,archived:false,url:'https://example.com/property',photo:'https://images.example.test/ok.jpg',gate:'NEEDS PROOF'},
     {id:'P2',address:'456 Oak Avenue',city:'Wyandotte',zip:'48192',beds:5,baths:2,availability:'Unverified',stage:'REVIEW',decision:'REVIEW',ownerStatus:'Interested',ask:169900,target:169900,rehab:10000,cash:51077,cf:1941,coc:.456,rent:4000,confidence:'Synthetic preview only',next:'Confirm legal rooms.',rank:2,archived:false,gate:'NEEDS PROOF'},
-    {id:'P3',address:'789 Pine Road',city:'Southfield',beds:4,baths:1,availability:'Unverified',stage:'REVIEW',decision:'REVIEW',ownerStatus:'New',ask:162000,target:150000,rehab:8000,cash:47000,cf:1329,coc:.337,rent:3200,rank:3,archived:false},
+    {id:'P3',address:'789 Pine Road',city:'Southfield',beds:4,baths:1,availability:'Unverified',stage:'REVIEW',decision:'REVIEW',ownerStatus:'New',ask:162000,target:150000,rehab:8000,cash:47000,cf:1329,coc:.337,rent:3200,rank:3,archived:false,photo:'https://images.example.test/broken.jpg'},
     {id:'P4',address:'555 Forest Lane',city:'Detroit',beds:4,baths:2,availability:'Unverified',stage:'PASS',decision:'PASS - full gut rehab',ownerStatus:'New',ask:45000,rehab:60000,cash:105000,cf:800,coc:.09,rank:null,archived:true}];
   const notes={},favorites={};const isSaved=d=>Object.hasOwn(favorites,d.id)?favorites[d.id]:['Interested','Investigating','Offer Sent','Under Contract','Hold'].includes(d.ownerStatus);const data=()=>({deals:JSON.parse(JSON.stringify(deals.map(d=>({...d,saved:isSaved(d)})))),bestIds:['P1','P2','P3'],ownerStates:['New','Interested','Investigating','Offer Sent','Under Contract','Hold','Pass','Closed'],guidance:'Historical replay preview; status, rent, rehab and funding require verification.',refreshedAt:'Nov 26, 10:00 AM ET',lastLog:{date:'2026-11-26',type:'Synthetic fixture',result:'Preview data only',gaps:'No live requests.'}});
   const handlers={getDashboard:()=>data(),getDealDetails:id=>({deal:{...deals.find(d=>d.id===id),saved:isSaved(deals.find(d=>d.id===id))},facts:{share:.4},evidence:{notes:'Synthetic note <script>text</script>'},scenarios:[{name:'Synthetic DSCR case',price:124900,rehab:0,cash:32000,cf:1656,coc:.488,selection:'RECOMMENDED'}],ownerNote:notes[id]||''}),setDealStatus:(id,expected,next,operation)=>{const d=deals.find(x=>x.id===id);if(operation==='favorite'){if(typeof expected!=='boolean'||typeof next!=='boolean'||isSaved(d)!==expected)throw Error('stale or invalid favorite');favorites[id]=next;return{id,saved:next};}if(operation!==undefined&&operation!=='status')throw Error('Invalid operation');if(d.ownerStatus!==expected)throw Error('stale');d.ownerStatus=next;d.archived=next==='Pass'||next==='Closed';return {id,status:next}},saveDealNote:(id,expected,note)=>{if((notes[id]||'')!==expected)throw Error('stale');notes[id]=note;return{id,note}}};
@@ -17,9 +20,41 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  const dataUrl='data:text/html;charset=utf-8,'+encodeURIComponent(html);await page.goto(dataUrl);await page.getByText('3 of 3 properties').waitFor();
  await page.locator('#dealCards .listing').first().waitFor();assert.equal(await page.locator('#dealCards .listing').count(),3);
  assert.equal(await page.evaluate(()=>typeof window.google.script.run.setFavorite),'undefined','fixture must reproduce missing new RPC');
- assert.equal(await page.getByText('Photo unavailable',{exact:true}).count(),3);
+ await page.waitForFunction(()=>{const image=document.querySelector('#dealCards .listing:first-child .photo-stage img');return image&&image.complete&&image.naturalWidth>0;});
+ await page.locator('#dealCards .listing').nth(2).locator('.photo-fallback').waitFor({state:'visible'});
+ assert.equal(await page.locator('#dealCards .photo-fallback:visible').count(),2);
+ const assertCardsAligned=async()=>{
+  const items=await page.locator('#dealCards .listing').evaluateAll(cards=>cards.map(card=>{
+   const r=card.getBoundingClientRect(),photo=card.querySelector('.photo-stage').getBoundingClientRect();
+   const positions=['.price-line','.listing-address','.returns','.cost-row','.card-verdict','.card-actions'].map(selector=>card.querySelector(selector).getBoundingClientRect().top-r.top);
+   return {height:r.height,photoHeight:photo.height,positions,actionsBottom:card.querySelector('.card-actions').getBoundingClientRect().bottom-r.top};
+  }));
+  assert.ok(items.length>=2);
+  const equal=(a,b,label)=>assert.ok(Math.abs(a-b)<=1,label+': '+a+' vs '+b);
+  for(const x of items.slice(1)){
+   equal(x.height,items[0].height,'card height');equal(x.photoHeight,items[0].photoHeight,'image/fallback height');
+   for(let i=0;i<x.positions.length;i++)equal(x.positions[i],items[0].positions[i],'card section '+i);
+   equal(x.actionsBottom,items[0].actionsBottom,'actions bottom');
+  }
+ };
+ await assertCardsAligned();
  fs.mkdirSync('dashboard/previews',{recursive:true});await page.screenshot({path:'dashboard/previews/desktop.png',fullPage:true});
- await page.locator('[data-view=table]').click();await page.locator('#dealRows tr').first().waitFor();assert.equal(await page.locator('#dealRows tr').count(),3);await page.locator('[data-view=cards]').click();await page.locator('#rehab').selectOption('5000');await page.getByText('1 of 3 properties').waitFor();await page.locator('#clearFilters').click();await page.getByText('3 of 3 properties').waitFor();
+ await page.setViewportSize({width:1024,height:900});await assertCardsAligned();await page.screenshot({path:'dashboard/previews/two-column.png',fullPage:true});
+ await page.setViewportSize({width:390,height:844});await assertCardsAligned();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+ await page.setViewportSize({width:1440,height:900});
+ await page.locator('[data-view=table]').click();await page.locator('#dealRows tr').first().waitFor();assert.equal(await page.locator('#dealRows tr').count(),3);
+ await page.waitForFunction(()=>{const img=document.querySelector('#dealRows tr:first-child .table-photo');return img&&img.complete&&img.naturalWidth>0;});
+ await page.locator('#dealRows tr').nth(2).locator('.thumb-fallback').waitFor({state:'visible'});
+ assert.equal(await page.locator('#dealRows .table-photo-frame').count(),3);
+ assert.equal(await page.locator('#dealRows .thumb-fallback:visible').count(),2);
+ const tableSlots=await page.locator('#dealRows tr').evaluateAll(rows=>rows.map(row=>{
+  const pic=row.querySelector('.table-photo-frame').getBoundingClientRect(),title=row.querySelector('.table-title').getBoundingClientRect(),heart=row.querySelector('.heart').getBoundingClientRect();
+  return [pic.x,pic.width,pic.height,title.x,heart.x];
+ }));
+ for(const slots of tableSlots.slice(1))for(let i=0;i<slots.length;i++)assert.ok(Math.abs(slots[i]-tableSlots[0][i])<=1,'table thumbnail/address/heart alignment');
+ await page.screenshot({path:'dashboard/previews/table.png',fullPage:true});
+ await page.locator('[data-view=cards]').click();await page.locator('#rehab').selectOption('5000');await page.getByText('1 of 3 properties').waitFor();await page.locator('#clearFilters').click();await page.getByText('3 of 3 properties').waitFor();
  const heart=(name)=>page.getByRole('button',{name,exact:true});
  await heart('Save 123 Maple Street').click();await heart('Unsave 123 Maple Street').waitFor();
  assert.equal(await heart('Unsave 123 Maple Street').getAttribute('aria-pressed'),'true');
