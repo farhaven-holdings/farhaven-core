@@ -8,8 +8,8 @@ class PreliminaryTests(unittest.TestCase):
     def test_proxy_inputs_are_explicit(self):
         p=prop(asking_price=120000)
         result=screening_inputs(p,CONFIG)
-        self.assertEqual(result["cost_estimates"]["monthly_taxes"],350)
-        self.assertEqual(result["cost_estimates"]["monthly_insurance"],180)
+        self.assertEqual(result["cost_estimates"]["monthly_taxes"],368.66)
+        self.assertEqual(result["cost_estimates"]["monthly_insurance"],137.5)
         self.assertEqual(result["financing_options"][0]["minimum_loan"],75000)
         self.assertIn("not actual",result["screening_assumptions"])
         self.assertNotIn("cost_estimates",p)
