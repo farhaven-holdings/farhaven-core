@@ -1,0 +1,95 @@
+{
+  "version": "2026-11-26.v1",
+  "owner_share": 0.4,
+  "reserve_rate": 0.1,
+  "min_monthly_cash_flow": 1000,
+  "min_cash_on_cash": 0.3,
+  "preferred_cash_on_cash": 0.35,
+  "investor_pre_debt_yield": 0.2,
+  "near_hit_max_discount": 10000,
+  "preferred_rehab_max": 10000,
+  "listing_max_age_days": 7,
+  "market_groups": {
+    "detroit": {
+      "cities": [
+        "Detroit"
+      ],
+      "resident_rate": 1000,
+      "rate_status": "owner heuristic",
+      "strong": {
+        "5": 65000,
+        "6": 95000
+      },
+      "stretch": {
+        "4": 75000,
+        "5": 95000,
+        "6": 130000
+      }
+    },
+    "macomb": {
+      "cities": [
+        "Warren",
+        "Center Line"
+      ],
+      "resident_rate": 1500,
+      "rate_status": "owner heuristic",
+      "strong": {
+        "4": 100000,
+        "5": 135000
+      },
+      "stretch": {
+        "3": 80000,
+        "4": 135000,
+        "5": 175000,
+        "6": 215000
+      }
+    },
+    "eastpointe": {
+      "cities": [
+        "Eastpointe"
+      ],
+      "resident_rate": 1500,
+      "rate_status": "unverified extrapolation",
+      "strong": {
+        "4": 100000,
+        "5": 135000
+      },
+      "stretch": {
+        "3": 80000,
+        "4": 135000,
+        "5": 175000,
+        "6": 215000
+      }
+    },
+    "southfield_downriver": {
+      "cities": [
+        "Southfield",
+        "Wyandotte",
+        "Taylor",
+        "Trenton",
+        "Brownstown",
+        "Brownstown Township"
+      ],
+      "resident_rate": 2000,
+      "rate_status": "owner heuristic",
+      "strong": {
+        "4": 145000,
+        "5": 190000
+      },
+      "stretch": {
+        "3": 135000,
+        "4": 185000,
+        "5": 240000
+      }
+    }
+  },
+  "review_cities": [
+    "Harper Woods",
+    "Grosse Pointe Woods",
+    "Grosse Pointe",
+    "Oak Park",
+    "Lathrup Village",
+    "Ferndale"
+  ],
+  "notes": "Owner heuristics are not operator commitments. Reserve base is monthly owner rent; confirm if owner intended a different base. Seven-day freshness window is a provisional safety policy; refresh active shortlist on every live scan. Price ceilings are search hints, not hard exclusions."
+}
