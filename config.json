@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v7",
+  "version": "2026-11-26.v8",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -97,7 +97,8 @@
   "negotiation_step": 500,
   "layout": {
     "bath_review_min_bedrooms": 4,
-    "preferred_bathrooms": 2
+    "preferred_bathrooms": 2,
+    "space_review_sqft_per_bed": 400
   },
   "preliminary_screen": {
     "minimum_price_for_model": 10000,
