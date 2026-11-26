@@ -32,6 +32,6 @@ def layout_tasks(rows, picks, config):
                       "floorplan_refs":plan_refs,"registered_floorplans":refs,"visually_reviewed_floorplans":seen,
                       "status":status,"annotation_required_if_feasible":True,"annotation_verified":False,
                       "next_action":("Second full bath: " if bath else "Layout: ")+status.replace("_"," ")+
-                      "; start on the main living level near existing wet walls, compare practical alternatives, preserve bedrooms, circulation and essential common space. Evaluate actual resident accessibility, privacy and everyday use before cost. Basement is fallback only with usable finished access, reason main level fails and operator evidence. Annotate original plan if feasible.",
+                      "; compare feasible locations across all relevant levels and no change; prefer the best resident experience, not a fixed floor or the cheapest plumbing. Preserve bedrooms, circulation and essential common space. Check access, privacy, room dimensions, wet walls, total cost and financial impact. Basement requires a usable finished route and operator evidence. Annotate original plan if feasible.",
                       "publication_allowed":False,"buy_ready":False})
     return tasks
