@@ -10,3 +10,6 @@ Use the approved ivory/forest mockup as a direction, not as listing evidence. Ge
 
 ### V4.1 — Deal Watchlist
 Use Deal Watchlist for the page and browser title: the records are prospective deals rather than completed acquisitions. Remove the research chip, popover and associated UI code. Technical guidance stays in the master workbook; preserve the concise estimated-returns subtitle, per-property availability, detailed evidence, and existing scan-activity footer. Do not imply historical or uncertain data is verified.
+
+### V4.2 — My deal plan
+Replace generic tracked/shortlist/best metrics with a concise saved-deal plan. Emphasize aggregate estimated monthly net and cash needed, with selected count and blended estimated CoC. Existing heart selection and Saved navigation remain the controls. Totals are global across non-archived favorites, not dependent on current filter visibility. Empty and incomplete states must not imply nonexistent or confirmed returns. Keep the ivory/forest palette, responsive metric slots, and concise projection language.

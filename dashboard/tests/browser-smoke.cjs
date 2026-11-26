@@ -40,6 +40,31 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  await page.locator('#dealCards .listing').first().waitFor();assert.equal(await page.locator('#dealCards .listing').count(),3);
  assert.equal(await page.evaluate(()=>window.mapRequests.length),0,'default Cards must not call map services');
  assert.equal(await page.getByRole('heading',{level:1,name:'Deal Watchlist',exact:true}).count(),1);
+ const assertPlan=async(cf,cash,count,coc)=>{for(const [id,value] of [['planCf',cf],['planCash',cash],['planCount',count],['planCoc',coc]])assert.equal(await page.locator('#'+id).textContent(),value,id);};
+ await assertPlan('$1,941','$51,077','1','45.6%');
+ // Cover incomplete data, negative net, zero cash and archive exclusion independently
+ // from the fixture's normal favorites and interaction sequence.
+ const cases=await page.evaluate(()=>{
+  const d=(cf,cash,extra={})=>({cf,cash,saved:true,archived:false,...extra});
+  return [
+   summarizeSavedPlan([]),
+   summarizeSavedPlan([d(1000,20000),d(2000,80000),d(8000,10000,{archived:true}),d(9000,5000,{saved:false})]),
+   summarizeSavedPlan([d(1000,20000),d(null,15000)]),
+   summarizeSavedPlan([d(1000,20000),d(-200,null)]),
+   summarizeSavedPlan([d(-500,25000)]),
+   summarizeSavedPlan([d(1000,0)]),
+   summarizeSavedPlan([d(1000,-2000)])
+  ];
+ });
+ assert.deepEqual(cases,[
+  {count:0,archived:0,missing:0,cf:0,cash:0,coc:null},
+  {count:2,archived:1,missing:0,cf:3000,cash:100000,coc:.36},
+  {count:2,archived:0,missing:1,cf:null,cash:35000,coc:null},
+  {count:2,archived:0,missing:1,cf:800,cash:null,coc:null},
+  {count:1,archived:0,missing:0,cf:-500,cash:25000,coc:-.24},
+  {count:1,archived:0,missing:0,cf:1000,cash:0,coc:null},
+  {count:1,archived:0,missing:1,cf:1000,cash:null,coc:null}
+ ]);
  assert.equal(await page.locator('#research,#researchLabel,#guidance,.research-popover').count(),0,'technical guidance must not render on the dashboard');
  assert.equal(await page.getByText('Historical replay preview; status, rent, rehab and funding require verification.',{exact:true}).count(),0);
  assert.equal(await page.locator('.intro').textContent(),'Detroit-area investment opportunities · Estimated returns require verification.');
@@ -107,21 +132,23 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  assert.match(await page.locator('#mapStatus').textContent(),/temporarily unavailable/);
  assert.equal(await page.locator('#mapList .map-item').count(),3);
  await page.evaluate(()=>window.failMap=false);await page.locator('#mapRetry').click();await page.locator('#mapImage').waitFor({state:'visible'});await page.locator('#mapRetry').waitFor({state:'hidden'});
- await page.locator('[data-view=cards]').click();await page.locator('#rehab').selectOption('5000');await page.getByText('1 of 3 properties').waitFor();await page.locator('#clearFilters').click();await page.getByText('3 of 3 properties').waitFor();
+ await page.locator('[data-view=cards]').click();await page.locator('#rehab').selectOption('5000');await page.getByText('1 of 3 properties').waitFor();await assertPlan('$1,941','$51,077','1','45.6%');await page.locator('#clearFilters').click();await page.getByText('3 of 3 properties').waitFor();
  const heart=(name)=>page.getByRole('button',{name,exact:true});
  await heart('Save 123 Maple Street').click();await heart('Unsave 123 Maple Street').waitFor();
+ await assertPlan('$3,597','$83,077','2','52.0%');
  assert.equal(await heart('Unsave 123 Maple Street').getAttribute('aria-pressed'),'true');
  assert.equal(await heart('Unsave 123 Maple Street').locator('svg path').evaluate(p=>getComputedStyle(p).fill),'rgb(215, 43, 69)');
  assert.equal(await page.locator('#dealCards').getByLabel('My status for 123 Maple Street').inputValue(),'New');
- await page.locator('[data-tab=saved]').click();await page.getByText('2 of 2 properties').waitFor();
- await page.locator('[data-view=table]').click();await heart('Unsave 123 Maple Street').click();await page.getByText('1 of 1 properties').waitFor();
+ await page.locator('#planSaved').click();await page.getByText('2 of 2 properties').waitFor();
+ await assertPlan('$3,597','$83,077','2','52.0%');
+ await page.locator('[data-view=table]').click();await heart('Unsave 123 Maple Street').click();await page.getByText('1 of 1 properties').waitFor();await assertPlan('$1,941','$51,077','1','45.6%');
  await page.locator('[data-tab=best]').click();await page.locator('[data-view=cards]').click();await heart('Save 123 Maple Street').waitFor();
  assert.equal(await heart('Save 123 Maple Street').locator('svg path').evaluate(p=>getComputedStyle(p).fill),'none');
  await page.locator('#refresh').click();await page.getByText('Watchlist refreshed.',{exact:true}).waitFor();
  await heart('Save 123 Maple Street').waitFor();
  await page.locator('#dealCards').getByLabel('My status for 456 Oak Avenue').selectOption('Investigating');
  await page.getByText('Saved: Investigating',{exact:true}).waitFor();await page.locator('[data-tab=saved]').click();
- await heart('Unsave 456 Oak Avenue').click();await page.getByText('0 of 0 properties').waitFor();
+ await heart('Unsave 456 Oak Avenue').click();await page.getByText('0 of 0 properties').waitFor();await assertPlan('$0','$0','0','—');
  await page.locator('[data-tab=best]').click();await heart('Save 456 Oak Avenue').waitFor();
  assert.equal(await page.locator('#dealCards').getByLabel('My status for 456 Oak Avenue').inputValue(),'Investigating');
  await heart('Save 456 Oak Avenue').click();await heart('Unsave 456 Oak Avenue').waitFor();
@@ -136,6 +163,8 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  await page.getByRole('button',{name:'123 Maple Street',exact:true}).click();assert.equal(await page.locator('#ownerNote').inputValue(),'Ask for operator terms');await page.locator('#detailStatus').selectOption('Interested');await page.getByText('Saved: Interested',{exact:true}).waitFor();await page.locator('#detailStatus').selectOption('Investigating');await page.getByText('Saved: Investigating',{exact:true}).waitFor();await page.getByRole('button',{name:'Close deal details'}).click();
  await page.locator('#dealCards').getByLabel('My status for 123 Maple Street').selectOption('Pass');await page.getByText('2 of 2 properties').waitFor();assert.equal(await page.getByRole('button',{name:'123 Maple Street',exact:true}).count(),0);
  await page.locator('[data-tab=archive]').click();await page.getByRole('button',{name:'123 Maple Street',exact:true}).waitFor();
+ await heart('Save 123 Maple Street').click();await heart('Unsave 123 Maple Street').waitFor();await assertPlan('$1,941','$51,077','1','45.6%');assert.match(await page.locator('#planNote').textContent(),/1 archived favorite excluded/);
+ await heart('Unsave 123 Maple Street').click();await heart('Save 123 Maple Street').waitFor();
  await page.locator('[data-tab=best]').click();await page.setViewportSize({width:390,height:844});await page.screenshot({path:'dashboard/previews/mobile.png',fullPage:true});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'mobile page must not overflow horizontally outside the table');
  assert.deepEqual(errors,[]);console.log('Browser smoke passed: desktop/mobile, fixed geometry, map filters/pins/zoom/retry, drawer, favorites, notes, Pass and archive; synthetic data only.');

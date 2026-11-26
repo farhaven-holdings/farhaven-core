@@ -283,13 +283,20 @@ header{position:sticky;top:0;z-index:6;background:var(--canvas);padding:0 32px}
 .brand small{font:500 10px/1.35 var(--sans);text-transform:uppercase;letter-spacing:.19em;color:var(--muted);border-left:1px solid #cdd0c5;padding-left:16px}
 .mast-tools{display:flex;align-items:center;gap:8px;flex-shrink:0}
 main{max-width:1600px;margin:0 auto;padding:28px 32px 36px}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(490px,1fr);gap:24px;align-items:center;margin-bottom:24px}
+.hero{display:grid;grid-template-columns:minmax(0,.85fr) minmax(540px,1.15fr);gap:24px;align-items:center;margin-bottom:24px}
 
 h1{font:600 clamp(38px,4.1vw,58px)/1.04 var(--serif);letter-spacing:-.055em}
 .intro{color:var(--muted);font-size:13px;margin-top:10px}
 .eyebrow{font-size:10px;text-transform:uppercase;font-weight:700;letter-spacing:.14em;color:var(--muted);margin-bottom:5px}
-.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);background:var(--paper);border-radius:var(--radius);padding:14px 0;box-shadow:var(--shadow);min-width:0}
-.metric{min-width:0;padding:0 14px;border-left:1px solid var(--line)}.metric:first-child{border-left:0}.metric .v{font:600 clamp(21px,2.1vw,31px)/1.1 var(--serif);font-variant-numeric:tabular-nums;letter-spacing:-.055em;white-space:nowrap}.metric-return .v{color:var(--pine-dark)}.metric .k{color:var(--muted);font-size:11px;margin-top:6px;white-space:nowrap}
+.plan-panel{border:1px solid var(--line);background:var(--paper);border-radius:var(--radius);box-shadow:var(--shadow);min-width:0;padding:13px 15px 11px}
+.plan-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.plan-head h2{font:650 13px/1.25 var(--sans);letter-spacing:.01em;color:var(--ink)}
+.plan-head .plan-link{display:inline-flex;align-items:center;gap:5px;border:0;padding:4px 0;background:transparent;color:var(--pine);font:650 11px/1.3 var(--sans);white-space:nowrap}
+.plan-head .plan-link:hover{text-decoration:underline}.plan-link svg{height:14px;width:14px}
+.metrics{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1.25fr) minmax(0,.8fr) minmax(0,1fr);min-width:0}
+.metric{min-width:0;padding:0 12px;border-left:1px solid var(--line)}.metric:first-child{border-left:0;padding-left:0}.metric:last-child{padding-right:0}
+.metric .v{font:600 clamp(20px,1.9vw,30px)/1.12 var(--serif);font-variant-numeric:tabular-nums;letter-spacing:-.055em;overflow-wrap:anywhere}.metric .v.long{font-size:clamp(17px,1.55vw,23px)}.metric-return .v{color:var(--pine-dark)}.metric-return .v.negative{color:#9d3c32}
+.metric .k{color:var(--muted);font-size:10px;margin-top:6px;line-height:1.3}.plan-note{border-top:1px solid #e4e7df;margin-top:12px;padding-top:9px;color:var(--muted);font-size:11px;line-height:1.4}
 .tabs{display:flex;gap:24px;align-items:center;border-bottom:1px solid #cdd0c5;overflow-x:auto;scrollbar-width:thin}
 .tab{background:none;border:0;border-bottom:2px solid transparent;padding:12px 2px;display:inline-flex;align-items:center;gap:8px;color:var(--muted);white-space:nowrap;font-size:14px;font-weight:600}
 .tab[aria-pressed=true]{border-bottom-color:var(--pine);color:var(--pine-dark);font-weight:700}.tab:hover{color:var(--pine)}.tab .count{font:600 11px/1.5 var(--sans);color:var(--muted);font-variant-numeric:tabular-nums}.tab[aria-pressed=true] .count{color:var(--pine)}
@@ -371,7 +378,7 @@ dialog[open]{animation:drawer-in .18s ease-out}@keyframes drawer-in{from{transfo
 .scenario-table{min-width:705px}.scenario-table td{font-size:12px;padding:10px}.scenario-table th{padding:10px}.scenario-name{font-weight:650;min-width:185px}.history{color:var(--muted)}.note-area textarea{width:100%;resize:vertical;min-height:105px;line-height:1.5;font-size:13px}.note-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px}.note-actions span{font-size:11px;color:var(--muted)}
 @media(min-width:1550px){.listing-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1180px){.hero{grid-template-columns:1fr;gap:16px}.metrics{max-width:none}.metric .v{font-size:28px}.listing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:minmax(180px,1.5fr) repeat(3,minmax(100px,1fr));}.filters .btn{justify-self:start}.map-workspace{grid-template-columns:minmax(300px,.95fr) minmax(0,1.05fr)}.map-item{grid-template-columns:72px minmax(0,1fr) 36px;gap:6px 8px}.map-item .table-photo-frame{width:72px;height:56px}.map-inline-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:730px){header{padding:0 14px}.mast{min-height:58px;gap:8px}.brand{font-size:20px;letter-spacing:.12em}.brand small{display:none}.mast-tools{gap:6px}.mast-tools .btn{padding:6px 9px;height:34px;min-height:34px;font-size:11px}.mast-tools .icon svg{width:14px;height:14px}.mast-tools .master-label{display:none}main{padding:18px 14px 24px}.hero{gap:12px;margin-bottom:14px}h1{font-size:38px}.intro{font-size:12px;margin-top:6px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));padding:11px 0;row-gap:12px}.metric{padding:0 12px}.metric:nth-child(3){border-left:0}.metric .v{font-size:25px}.metric .k{font-size:10px;margin-top:3px}.tabs{gap:17px}.tab{padding:10px 0;font-size:12px;gap:5px}.tab .icon svg{width:15px;height:15px}.tab .count{font-size:10px}.filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0 0}.field.search{grid-column:1/-1}.filters .btn{width:100%}.results-line{margin:14px 0 11px;flex-wrap:wrap;gap:8px}.results-title h2{font-size:21px}.results-title span{font-size:10px}.results-tools{width:100%;justify-content:space-between}.sync{font-size:10px}.view-toggle button{padding:5px 9px;font-size:11px}.listing-grid{grid-template-columns:1fr;gap:13px}.photo-stage{height:clamp(165px,48vw,218px)}.listing-content{padding:13px 14px 12px}.map-workspace{display:flex;flex-direction:column-reverse;gap:12px}.map-panel{position:static;width:100%}.map-results{width:100%}.map-list{max-height:none}.map-item{grid-template-columns:72px minmax(0,1fr) 36px}.map-inline-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.map-pin{font-size:10px;padding:5px 7px}.map-caption{font-size:10px}dialog{border-radius:0}.detail-head,.detail-body{padding:17px 15px}.detail-head h2{font-size:26px}.detail-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.detail-stats>div:nth-child(3){border-left:0;padding-left:0}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.evidence div{grid-template-columns:1fr;gap:3px}.detail-media{height:180px}.note-actions{flex-wrap:wrap}}
+@media(max-width:730px){header{padding:0 14px}.mast{min-height:58px;gap:8px}.brand{font-size:20px;letter-spacing:.12em}.brand small{display:none}.mast-tools{gap:6px}.mast-tools .btn{padding:6px 9px;height:34px;min-height:34px;font-size:11px}.mast-tools .icon svg{width:14px;height:14px}.mast-tools .master-label{display:none}main{padding:18px 14px 24px}.hero{gap:12px;margin-bottom:14px}h1{font-size:38px}.intro{font-size:12px;margin-top:6px}.plan-panel{padding:12px 14px 10px}.plan-head{margin-bottom:10px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:13px}.metric{padding:0 12px}.metric:nth-child(3){border-left:0;padding-left:0}.metric .v{font-size:25px}.metric .v.long{font-size:20px}.metric .k{font-size:10px;margin-top:3px}.plan-note{margin-top:10px;padding-top:8px;font-size:10px}.tabs{gap:17px}.tab{padding:10px 0;font-size:12px;gap:5px}.tab .icon svg{width:15px;height:15px}.tab .count{font-size:10px}.filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0 0}.field.search{grid-column:1/-1}.filters .btn{width:100%}.results-line{margin:14px 0 11px;flex-wrap:wrap;gap:8px}.results-title h2{font-size:21px}.results-title span{font-size:10px}.results-tools{width:100%;justify-content:space-between}.sync{font-size:10px}.view-toggle button{padding:5px 9px;font-size:11px}.listing-grid{grid-template-columns:1fr;gap:13px}.photo-stage{height:clamp(165px,48vw,218px)}.listing-content{padding:13px 14px 12px}.map-workspace{display:flex;flex-direction:column-reverse;gap:12px}.map-panel{position:static;width:100%}.map-results{width:100%}.map-list{max-height:none}.map-item{grid-template-columns:72px minmax(0,1fr) 36px}.map-inline-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.map-pin{font-size:10px;padding:5px 7px}.map-caption{font-size:10px}dialog{border-radius:0}.detail-head,.detail-body{padding:17px 15px}.detail-head h2{font-size:26px}.detail-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.detail-stats>div:nth-child(3){border-left:0;padding-left:0}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.evidence div{grid-template-columns:1fr;gap:3px}.detail-media{height:180px}.note-actions{flex-wrap:wrap}}
 @media(max-width:370px){.mast-tools .refresh-label{display:none}.tab{gap:4px}.tabs{gap:12px}.return-value{font-size:21px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 </style>
@@ -380,7 +387,7 @@ dialog[open]{animation:drawer-in .18s ease-out}@keyframes drawer-in{from{transfo
 <header><div class="mast"><div class="brand">FARHAVEN <small>Detroit real estate investment desk</small></div><div class="mast-tools"><button class="btn" id="refresh" type="button" aria-label="Refresh"><span class="icon" data-glyph="refresh"></span><span class="refresh-label">Refresh</span></button><a id="masterLink" class="btn primary" target="_blank" rel="noopener noreferrer" href="https://docs.google.com/spreadsheets/d/1TWkwM9AneI_1ueeb6y4EbbbkWyQb9m6itDNV60c5Sjw/edit" aria-label="Open master sheet"><span class="icon" data-glyph="sheet"></span><span class="master-label">Master sheet</span><span class="icon" data-glyph="external"></span></a></div></div></header>
 <main id="main">
 <section class="hero" aria-label="Deal watchlist overview"><div><h1>Deal Watchlist</h1><p class="intro">Detroit-area investment opportunities · Estimated returns require verification.</p></div>
-<section class="metrics" aria-label="Pipeline summary"><div class="metric"><div class="v" id="mTotal">—</div><div class="k">Tracked</div></div><div class="metric"><div class="v" id="mBest">—</div><div class="k">Shortlist</div></div><div class="metric metric-return"><div class="v" id="heroCf">—</div><div class="k">Best est. net / mo</div></div><div class="metric metric-return"><div class="v" id="mCoc">—</div><div class="k">Best est. CoC</div></div></section></section>
+<section class="plan-panel" aria-labelledby="planHeading"><div class="plan-head"><h2 id="planHeading">My deal plan</h2><button type="button" id="planSaved" class="plan-link">View saved <span class="icon" data-glyph="arrow"></span></button></div><div class="metrics" id="planMetrics" aria-live="polite" aria-atomic="true"><div class="metric metric-return"><div class="v" id="planCf">—</div><div class="k">Est. net / mo</div></div><div class="metric"><div class="v" id="planCash">—</div><div class="k">Total cash needed</div></div><div class="metric"><div class="v" id="planCount">—</div><div class="k">Saved deals</div></div><div class="metric metric-return"><div class="v" id="planCoc">—</div><div class="k">Blended est. CoC</div></div></div><p id="planNote" class="plan-note" aria-live="polite">Loading your saved deals…</p></section></section>
 <nav class="tabs" aria-label="Deal views" id="tabs"><button class="tab" data-tab="best" aria-pressed="true"><span class="icon" data-glyph="bars"></span>Best <span class="count" id="nBest"></span></button><button class="tab" data-tab="pipeline" aria-pressed="false"><span class="icon" data-glyph="layers"></span>Pipeline <span class="count" id="nPipeline"></span></button><button class="tab" data-tab="saved" aria-pressed="false"><span class="icon" data-glyph="heart"></span>Saved <span class="count" id="nSaved"></span></button><button class="tab" data-tab="archive" aria-pressed="false"><span class="icon" data-glyph="archive"></span>Archive <span class="count" id="nArchive"></span></button></nav>
 <div class="filters"><div class="field search"><label for="search">Find a property</label><div class="search-wrap"><span class="icon" data-glyph="search"></span><input id="search" type="search" placeholder="Address, city or ZIP"></div></div><div class="field"><label for="city">Market</label><select id="city"><option value="">All markets</option></select></div><div class="field"><label for="rehab">Max rehab</label><select id="rehab"><option value="">Any</option><option value="0">No rehab</option><option value="5000">$5,000</option><option value="10000">$10,000</option><option value="20000">$20,000</option></select></div><div class="field"><label for="cash">Max cash</label><select id="cash"><option value="">Any</option><option value="40000">$40,000</option><option value="60000">$60,000</option><option value="100000">$100,000</option></select></div><div class="field"><label for="minCf">Min net / mo</label><select id="minCf"><option value="">Any</option><option value="1000">$1,000+</option><option value="1500">$1,500+</option><option value="2000">$2,000+</option></select></div><div class="field"><label for="sort">Sort</label><select id="sort"><option value="rank">Scout order</option><option value="cf">Net cash flow</option><option value="coc">Cash-on-cash</option><option value="rehab">Lowest rehab</option><option value="cash">Lowest cash</option><option value="ask">Lowest price</option></select></div><button class="btn small" id="clearFilters">Reset</button></div>
 <div class="results-line"><div class="results-title"><h2 id="sectionTitle">Best opportunities</h2><span id="resultCount" aria-live="polite">Loading…</span></div><div class="results-tools"><span class="sync" id="lastRefresh" aria-live="polite">Connecting…</span><div class="view-toggle" id="viewToggle" aria-label="Display mode"><button type="button" data-view="cards" aria-pressed="true"><span class="icon" data-glyph="cards"></span>Cards</button><button type="button" data-view="table" aria-pressed="false"><span class="icon" data-glyph="table"></span>Table</button><button type="button" data-view="map" aria-pressed="false"><span class="icon" data-glyph="pin"></span>Map</button></div></div></div>
@@ -409,7 +416,35 @@ const saved=d=>d.saved===true;
 const getDeal=id=>state.data&&state.data.deals.find(d=>d.id===id);
 const best=()=>state.data?state.data.bestIds.map(getDeal).filter(d=>d&&!d.archived):[];
 const groups=()=>({best:best(),pipeline:state.data.deals.filter(d=>!d.archived),saved:state.data.deals.filter(d=>saved(d)),archive:state.data.deals.filter(d=>d.archived)});
-const maxBy=(a,k)=>a.filter(d=>typeof d[k]==='number').reduce((m,d)=>!m||d[k]>m[k]?d:m,null);
+// Selection follows explicit favorites (or the existing legacy favorite state).
+// Aggregate the stored, paired model numbers, not the visible filter results.
+// Missing input must never be silently treated as zero. A negative cash requirement
+// is not a valid capital denominator, while zero cash can be a legitimate case.
+function summarizeSavedPlan(deals){
+ const selected=deals.filter(d=>saved(d)&&!d.archived),archived=deals.filter(d=>saved(d)&&d.archived).length;
+ const validCf=d=>typeof d.cf==='number'&&Number.isFinite(d.cf);
+ const validCash=d=>typeof d.cash==='number'&&Number.isFinite(d.cash)&&d.cash>=0;
+ const missing=selected.filter(d=>!validCf(d)||!validCash(d)).length;
+ const total=(key,valid)=>{
+  if(!selected.every(valid))return null;
+  const value=selected.reduce((sum,d)=>sum+d[key],0);return Number.isFinite(value)?value:null;
+ };
+ const cf=total('cf',validCf),cash=total('cash',validCash);
+ const coc=cf!==null&&cash!==null&&cash>0?cf*12/cash:null;
+ return {count:selected.length,archived,missing,cf,cash,coc:Number.isFinite(coc)?coc:null};
+}
+function renderPlan(deals){
+ const p=summarizeSavedPlan(deals);
+ for(const [id,value] of [['planCf',money(p.cf)],['planCash',money(p.cash)],['planCount',String(p.count)],['planCoc',pct(p.coc)]]){
+  const node=$(id);node.textContent=value;node.classList.toggle('long',value.length>8);
+ }
+ $('planCf').classList.toggle('negative',p.cf!==null&&p.cf<0);
+ $('planCoc').classList.toggle('negative',p.coc!==null&&p.coc<0);
+ let note=p.count?'Projected if all selected deals close and stabilize.':'Heart properties to build your deal plan.';
+ if(p.missing)note+=' '+p.missing+' '+(p.missing===1?'deal needs':'deals need')+' estimates; incomplete totals hidden.';
+ if(p.archived)note+=' '+p.archived+' archived '+(p.archived===1?'favorite':'favorites')+' excluded.';
+ $('planNote').textContent=note;
+}
 function call(method,...args){return new Promise((resolve,reject)=>{if(!window.google||!google.script||!google.script.run){reject(new Error('Open the deployed Google Apps Script web app to connect to your spreadsheet.'));return;}const r=google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e&&e.message?e.message:String(e))));if(typeof r[method]!=='function'){reject(new Error('Dashboard connection is out of date. Reload the page and retry.'));return;}r[method](...args);});}
 let toastTimer;
 function notify(message,error=false){const x=$('toast');x.textContent=message;x.classList.toggle('error',error);x.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>x.hidden=true,error?10000:3600);}
@@ -428,9 +463,8 @@ async function load(silent=false){
  }finally{busy(false);}
 }
 function renderAll(){
- const d=state.data,g=groups(),top=maxBy(g.best,'cf'),ret=maxBy(g.best,'coc');
- $('heroCf').textContent=top?money(top.cf):'—';
- $('mTotal').textContent=d.deals.length;$('mBest').textContent=g.best.length;$('mCoc').textContent=ret?pct(ret.coc):'—';
+ const d=state.data,g=groups();
+ renderPlan(d.deals);
  ['best','pipeline','saved','archive'].forEach(k=>$('n'+k[0].toUpperCase()+k.slice(1)).textContent=g[k].length);
  $('lastRefresh').textContent='Synced '+d.refreshedAt;
  const log=d.lastLog;$('logDate').textContent=log?log.date+' · '+log.type:'No scan log yet';$('logResult').textContent=log?log.result:'—';$('logGaps').textContent=log?log.gaps:'';
@@ -680,7 +714,8 @@ function renderDetails(data){
 function closeDetails(){if(state.busy){notify('Wait for the current save to finish.');return;}const draft=state.noteDraft;if(draft&&draft.element.value!==draft.original&&!confirm('Discard the unsaved note?'))return;$('details').close();}
 $('closeDetails').addEventListener('click',closeDetails);$('details').addEventListener('cancel',e=>{e.preventDefault();closeDetails();});$('details').addEventListener('close',()=>{state.detailId=null;state.noteDraft=null;state.detailSeq++;});
 $('refresh').addEventListener('click',()=>load());$('clearFilters').addEventListener('click',()=>{['search','city','rehab','cash','minCf'].forEach(x=>$(x).value='');$('sort').value='rank';renderRows();});
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;state.tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderRows();});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b||!state.data)return;state.tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderRows();});
+$('planSaved').addEventListener('click',()=>{if(state.data)document.querySelector('[data-tab=saved]').click();});
 $('search').addEventListener('input',renderRows);['city','rehab','cash','minCf','sort'].forEach(x=>$(x).addEventListener('change',renderRows));
 $('viewToggle').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;state.view=b.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderRows();});
 document.querySelectorAll('[data-glyph]').forEach(node=>node.append(glyph(node.dataset.glyph)));
