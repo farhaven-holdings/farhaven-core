@@ -3,6 +3,7 @@
 import {readFile,appendFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
+import {setTimeout as sleep} from 'node:timers/promises';
 
 const OWNER='nikhil@farhavenholdings.com';
 const MASTER='1TWkwM9AneI_1ueeb6y4EbbbkWyQb9m6itDNV60c5Sjw';
@@ -57,7 +58,43 @@ function safeManifest(head,live,config){
   }
   return {...head,webapp:config};
 }
-export async function deployDashboard({request,scriptId,deploymentId,code,revision,assertCurrent=async()=>{}}){
+// Recovery never repeats a failed PUT blindly. First inspect the live version and
+// any already-created immutable release. Only retry GETs while propagation catches up.
+async function stagedVersion(request,root,scriptId,before,code,manifest,log){
+  let pageToken='',candidates=[];
+  for(let page=0;page<4;page++){
+    const result=await request('GET',root+'/versions?pageSize=50'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):''));
+    demand(result&&Array.isArray(result.versions||[]),'Unexpected versions-list response.');
+    candidates.push(...(result.versions||[]).filter(v=>v.scriptId===scriptId&&Number.isInteger(v.versionNumber)&&v.versionNumber>before.version&&/^Farhaven dashboard [a-f0-9]{12}$/.test(v.description||'')));
+    pageToken=result.nextPageToken||'';
+    if(!pageToken)break;
+  }
+  demand(!pageToken,'Version history exceeds bounded recovery scan; inspect Apps Script before continuing.');
+  const unique=[...new Map(candidates.map(v=>[v.versionNumber,v])).values()].sort((a,b)=>b.versionNumber-a.versionNumber);
+  demand(unique.length<=20,'Too many unpublished release candidates; inspect Apps Script before continuing.');
+  for(const v of unique){
+    const content=contentModel(await request('GET',root+'/content?versionNumber='+v.versionNumber),scriptId);
+    if(sameCode(content.code,code)&&isDeepStrictEqual(content.manifest,manifest)){
+      log('Recovered existing immutable release version '+v.versionNumber+'; no duplicate version will be created.');
+      return v;
+    }
+  }
+  return null;
+}
+async function verifyPromotion({request,target,scriptId,deploymentId,before,wanted,wait,log}){
+  for(const delay of [0,1000,2000,4000,8000,16000,30000]){
+    if(delay)await wait(delay);
+    const after=deploymentModel(await request('GET',target),scriptId,deploymentId);
+    const urlSame=after.url===before.url,configSame=isDeepStrictEqual(after.config,before.config);
+    log('Deployment readback: expected version '+wanted+', observed '+after.version+'; URL unchanged='+urlSame+'; execution/access unchanged='+configSame+'.');
+    demand(urlSame,'Deployment URL changed unexpectedly; inspect Apps Script before any further mutation.');
+    demand(configSame,'Deployment execution/access changed unexpectedly; inspect Apps Script before any further mutation.');
+    if(after.version===wanted)return after;
+    demand(after.version===before.version,'Unexpected deployed version '+after.version+'; inspect Apps Script before any further mutation.');
+  }
+  throw new Error('Deployment readback still reports the previous version after bounded verification. Inspect live deployment; no additional update request was sent.');
+}
+export async function deployDashboard({request,scriptId,deploymentId,code,revision,assertCurrent=async()=>{},wait=sleep,log=()=>{}}){
   demand(/^[A-Za-z0-9_-]{20,200}$/.test(scriptId||'')&&/^[A-Za-z0-9_-]{20,200}$/.test(deploymentId||'')&&scriptId!==deploymentId,'Missing or invalid Apps Script target secrets.');
   demand(/^[a-f0-9]{40}$/.test(revision||''),'Invalid Git revision.');
   identifyCode(code);
@@ -68,9 +105,17 @@ export async function deployDashboard({request,scriptId,deploymentId,code,revisi
   const head=contentModel(await request('GET',root+'/content'),scriptId);
   demand(sameCode(head.code,live.code)||sameCode(head.code,code),'Unpublished Code.gs edits detected. Reconcile in Apps Script before deploying.');
   const manifest=safeManifest(head.manifest,live.manifest,before.config);
-  // Reuse an already-deployed version rather than consuming another version number.
-  if(sameCode(live.code,code)&&isDeepStrictEqual({...live.manifest,webapp:before.config},manifest))
+  const liveMatches=sameCode(live.code,code)&&isDeepStrictEqual({...live.manifest,webapp:before.config},manifest);
+  const headMatches=sameCode(head.code,code)&&isDeepStrictEqual(head.manifest,manifest);
+  log('Release preflight: live version '+before.version+'; deployed code matches main='+liveMatches+'; editor matches main='+headMatches+'; owner-only access confirmed.');
+  if(liveMatches){
+    await assertCurrent();
+    const confirm=deploymentModel(await request('GET',target),scriptId,deploymentId);
+    demand(isDeepStrictEqual(confirm,before),'Deployment changed during current-version verification; no changes made.');
     return {changed:false,version:before.version,previousVersion:before.version,url:before.url};
+  }
+  // An already-staged HEAD may be the result of a prior interrupted release.
+  const recovered=headMatches?await stagedVersion(request,root,scriptId,before,code,manifest,log):null;
   await assertCurrent();
   const now=deploymentModel(await request('GET',target),scriptId,deploymentId);
   demand(isDeepStrictEqual(now,before),'Deployment changed concurrently. Re-run from main.');
@@ -82,16 +127,18 @@ export async function deployDashboard({request,scriptId,deploymentId,code,revisi
   const saved=contentModel(await request('GET',root+'/content'),scriptId);
   demand(sameCode(saved.code,code)&&isDeepStrictEqual(saved.manifest,manifest),'HEAD readback mismatch. Existing live deployment was not updated.');
   const description='Farhaven dashboard '+revision.slice(0,12);
-  const version=await request('POST',root+'/versions',{description});
+  const version=recovered||await request('POST',root+'/versions',{description});
   demand(version?.scriptId===scriptId&&Number.isInteger(version.versionNumber)&&version.versionNumber>before.version,'Version creation could not be verified.');
   const immutable=contentModel(await request('GET',root+'/content?versionNumber='+version.versionNumber),scriptId);
   demand(sameCode(immutable.code,code)&&isDeepStrictEqual(immutable.manifest,manifest),'Version content mismatch. Existing live deployment was not updated.');
   await assertCurrent();
   const latest=deploymentModel(await request('GET',target),scriptId,deploymentId);
   demand(isDeepStrictEqual(latest,before),'Deployment changed concurrently; new version was not published.');
+  log('Promoting verified immutable version '+version.versionNumber+' from live version '+before.version+'.');
   await request('PUT',target,{deploymentConfig:{scriptId,versionNumber:version.versionNumber,manifestFileName:'appsscript',description}});
-  const after=deploymentModel(await request('GET',target),scriptId,deploymentId);
-  demand(after.version===version.versionNumber&&after.url===before.url&&isDeepStrictEqual(after.config,before.config),'Deployment readback mismatch. Inspect the live deployment in Apps Script; do not retry blindly.');
+  const after=await verifyPromotion({request,target,scriptId,deploymentId,before,wanted:version.versionNumber,wait,log});
+  const deployed=contentModel(await request('GET',root+'/content?versionNumber='+after.version),scriptId);
+  demand(sameCode(deployed.code,code)&&isDeepStrictEqual(deployed.manifest,manifest),'Deployed immutable version does not match tested code; inspect Apps Script.');
   return {changed:true,version:after.version,previousVersion:before.version,url:after.url};
 }
 
@@ -115,7 +162,7 @@ async function main(){
     demand(ref.object?.sha===revision,'Main advanced during this run; deploy only the latest tested main revision.');
   };
   const code=await readFile(new URL('./Code.gs',import.meta.url),'utf8');
-  const result=await deployDashboard({request,scriptId,deploymentId,revision,code,assertCurrent});
+  const result=await deployDashboard({request,scriptId,deploymentId,revision,code,assertCurrent,log:message=>console.log(message)});
   const message=(result.changed?'Updated private deployment':'Already current')+' at version '+result.version+' (previous '+result.previousVersion+'). URL and access preserved.';
   console.log(message);
   if(process.env.GITHUB_STEP_SUMMARY)await appendFile(process.env.GITHUB_STEP_SUMMARY,'### Apps Script release\n\n'+message+'\n\nCommit: '+revision+'\n');
