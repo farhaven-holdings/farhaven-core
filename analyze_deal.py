@@ -1,5 +1,6 @@
 """One scenario in, one internally consistent financial result out."""
 from filter_deals import market_for, number
+from math import expm1, log1p
 
 def analyze(property_data, scenario, config):
     def incomplete(reason):
@@ -52,7 +53,7 @@ def analyze(property_data, scenario, config):
     pre_debt_cash = noi - reserve
     n = years * 12
     r = rate / 12
-    debt = (loan * r / (1 - (1+r)**(-n)) if r else loan/n) if loan else 0
+    debt = (loan * r / (-expm1(-n*log1p(r))) if r else loan/n) if loan else 0
     total = sum(scenario[k] for k in
                 ("price", "rehab", "closing_costs", "holding_costs", "other_upfront"))
     cash = total - loan
@@ -86,6 +87,8 @@ def analyze(property_data, scenario, config):
         "seller_flexibility_evidence":bool(scenario.get("negotiation_evidence")),
         "rehab":scenario["rehab"], "paying_beds":beds, "bed_basis":bed_basis,
         "funding":scenario.get("lender") if loan else "all_cash", "loan_amount":loan,
+        "funding_key":scenario.get("funding_key") or (f"{scenario.get('lender')}|{loan/price:.8f}|{rate}|{years}|{scenario.get('minimum_loan')}|{scenario['closing_costs']}" if loan else "all_cash"),
+        "minimum_loan":scenario.get("minimum_loan") if loan else None,
         "annual_interest_rate":rate, "loan_term_years":years,
         "closing_costs":scenario["closing_costs"], "holding_costs":scenario["holding_costs"],
         "other_upfront":scenario["other_upfront"],
