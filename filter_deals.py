@@ -87,9 +87,15 @@ def filter_listings(properties, config, as_of):
                             if p.get(k) is not None}) > 1 for k in fields)
         if conflict or any(p.get("conflict") for p in comparable):
             newest = {**newest, "conflict":True}
-        if any(str(p.get("owner_status", "")).casefold() in {"pass", "closed", "owned"}
-               for p in group):
-            newest = {**newest, "owner_status":"pass"}
+        # Preserve explicit owner decisions when a fresh data feed has none.
+        prior_decisions = [p for p in group if str(p.get("owner_status") or "").casefold() not in {"", "new"}]
+        exclusions = [p for p in prior_decisions if str(p["owner_status"]).casefold() in {"pass", "closed", "owned"}]
+        if exclusions:
+            decision = max(exclusions, key=lambda p: str(p.get("owner_status_on") or p.get("checked_on") or ""))
+            newest = {**newest, "owner_status":decision["owner_status"]}
+        elif prior_decisions and str(newest.get("owner_status") or "").casefold() in {"", "new"}:
+            decision = max(prior_decisions, key=lambda p: str(p.get("owner_status_on") or p.get("checked_on") or ""))
+            newest = {**newest, "owner_status":decision["owner_status"]}
         output.append({"property":newest, "duplicate_count":len(group)-1,
                        **screen(newest, config, as_of)})
     return output
