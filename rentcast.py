@@ -4,6 +4,7 @@ import json
 import os
 from urllib.parse import urlencode, quote
 from urllib.request import Request, urlopen
+from listing_photos import provider_photo
 
 BASE = "https://api.rentcast.io/v1/listings/sale"
 
@@ -22,7 +23,7 @@ def normalize(record, checked_on):
         beds = int(beds)
     address = " ".join(str(record[k]) for k in ("addressLine1", "addressLine2") if record.get(k))
     identifier = record.get("id")
-    return {"address":address, "city":record.get("city"), "state":record.get("state"),
+    p={"address":address, "city":record.get("city"), "state":record.get("state"),
             "zip":record.get("zipCode"), "provider_id":identifier,
             "property_type":record.get("propertyType"), "bedrooms":beds,
             "estimated_paying_beds":beds, "bathrooms":record.get("bathrooms"),
@@ -35,6 +36,9 @@ def normalize(record, checked_on):
             "hoa":record.get("hoa"), "days_on_market":record.get("daysOnMarket"),
             "source_url":BASE + "/" + quote(identifier, safe="") if isinstance(identifier,str) and identifier else None,
             "listing_url":None, "source":"RentCast", "mls_number":record.get("mlsNumber")}
+    photo=provider_photo(record,p,checked_on)
+    if photo:p["photo_evidence"]=photo
+    return p
 
 def fetch_page(city, remaining_calls, offset=0, limit=500):
     """Caller must supply actual remaining billing-cycle budget; no auto pagination."""

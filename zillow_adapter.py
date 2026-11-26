@@ -1,6 +1,7 @@
 """Normalize the structured ChatGPT Zillow search response; no Zillow network client."""
 from datetime import date
 from urllib.parse import urlparse
+from listing_photos import provider_photo
 
 def normalize_search(payload, checked_on, active_filter=False):
     body=payload.get("structuredContent",payload)
@@ -23,7 +24,7 @@ def normalize_search(payload, checked_on, active_filter=False):
             beds=int(beds)
         price=(r.get("price") or {}).get("filteredPrice")
         kind={"singleFamily":"Single Family","multiFamily":"Multi-Family","townhome":"Townhouse"}.get(r.get("homeType"),r.get("homeType"))
-        properties.append({"address":a.get("line1"),"city":a.get("city"),
+        p={"address":a.get("line1"),"city":a.get("city"),
                            "state":a.get("stateOrProvince"),"zip":a.get("postalCode"),
                            "bedrooms":beds,"estimated_paying_beds":beds,
                            "bathrooms":r.get("bathroomCount"),"square_feet":r.get("livingAreaSquareFeet"),
@@ -36,7 +37,10 @@ def normalize_search(payload, checked_on, active_filter=False):
                            "listing_terms":r.get("listingTerms"),
                            "days_on_market":r.get("daysOnMarket"),
                            "condition_source":url,
-                           "availability_requires_verification":True})
+                           "availability_requires_verification":True}
+        photo=provider_photo(r,p,checked_on)
+        if photo:p["photo_evidence"]=photo
+        properties.append(p)
     return {"properties":properties,"skipped":skipped,
             "coverage":"returned connector results only, not complete market coverage",
-            "media_status":"not retrieved by this adapter"}
+            "media_status":"display photo extracted only when present; gallery not retrieved"}
