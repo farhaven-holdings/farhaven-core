@@ -6,7 +6,7 @@ from run import run
 
 class PreliminaryTests(unittest.TestCase):
     def test_proxy_inputs_are_explicit(self):
-        p=prop(asking_price=120000)
+        p=prop(asking_price=120000,square_feet=1000)
         result=screening_inputs(p,CONFIG)
         self.assertEqual(result["cost_estimates"]["monthly_taxes"],368.66)
         self.assertEqual(result["cost_estimates"]["monthly_insurance"],137.5)
