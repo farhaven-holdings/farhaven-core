@@ -76,10 +76,14 @@ def analyze(property_data, scenario, config):
         return incomplete("invalid_cash_invested")
     cf = pre_debt_cash - debt
     coc = cf * 12 / cash
+    # Maintenance is recurring operating expense; CapEx reserve is below NOI.
+    maintenance = owner_rent * config["expense_model"]["master_lease_reserve_breakdown"]["maintenance"]
+    stabilized_noi = noi - maintenance
     noi_yield = noi * 12 / total
+    stabilized_noi_yield = stabilized_noi * 12 / total
     yield_ = pre_debt_cash * 12 / total
     passes = cf >= config["min_monthly_cash_flow"] and coc >= config["min_cash_on_cash"]
-    investor_ok = scenario.get("investor_required") is not True or noi_yield >= config["investor_pre_debt_yield"]
+    investor_ok = scenario.get("investor_required") is not True or stabilized_noi_yield >= config["investor_pre_debt_yield"]
     passes = passes and investor_ok
     near_target = (investor_ok and coc >= config["min_cash_on_cash"] and
                    cf >= config["min_monthly_cash_flow"] - config["near_target_cash_flow_tolerance"])
@@ -117,7 +121,10 @@ def analyze(property_data, scenario, config):
         "monthly_debt":round(debt, 2), "monthly_noi_before_reserve":round(noi, 2),
         "net_monthly_cash_flow":round(cf, 2), "total_project_cost":round(total, 2),
         "cash_invested":round(cash, 2), "cash_on_cash":round(coc, 6),
-        "pre_debt_noi_yield":round(noi_yield, 6), "pre_debt_yield_after_reserve":round(yield_, 6),
+        "pre_debt_noi_yield":round(noi_yield, 6), "legacy_noi_before_maintenance":True,
+        "monthly_maintenance_allowance":round(maintenance,2), "monthly_capex_reserve":round(reserve-maintenance,2),
+        "monthly_stabilized_noi":round(stabilized_noi,2), "stabilized_noi_yield":round(stabilized_noi_yield,6),
+        "investor_required":scenario.get("investor_required") is True, "investor_threshold_met":investor_ok, "pre_debt_yield_after_reserve":round(yield_, 6),
         "cash_flow_gap":round(max(0, config["min_monthly_cash_flow"] - cf), 2),
         "coc_gap":round(max(0, config["min_cash_on_cash"] - coc), 6),
         "assumptions":f"Preliminary; {rent_basis}; {bed_basis}; reserve {config['reserve_rate']:.0%} of owner rent; price {'proposed, not accepted' if negotiated else 'asking or above'}.",
