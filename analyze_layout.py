@@ -35,6 +35,35 @@ def review_layout(p, config):
         "notes":"Preferences and description cues are not exclusions or verified conversions."
     }
 
+def assess_practicality(proposal):
+    """Agent-supplied design review, not building-code or engineering certification.
+    A cheap location is not a useful improvement unless the resulting home works.
+    """
+    review=proposal.get("practicality")
+    if not isinstance(review,dict):
+        return {"status":"research_only","reason":"resident_use_review_required"}
+    required=("resident_use","access_route","remaining_common_space","remaining_bedrooms",
+              "dimensions_and_clearances","construction_approach","alternatives_considered")
+    if any(not isinstance(review.get(k),str) or not review[k].strip() for k in required):
+        return {"status":"research_only","reason":"incomplete_practicality_review"}
+    if review.get("preserves_paying_rooms") is not True or review.get("preserves_essential_common_space") is not True:
+        return {"status":"research_only","reason":"lost_capacity_or_common_space_not_modeled"}
+    if review.get("usable_resident_access") is not True:
+        return {"status":"research_only","reason":"resident_access_not_supported"}
+    if proposal.get("added_full_bathrooms",0)>0:
+        level=review.get("level")
+        if level not in {"main_living_level","other_occupied_level","basement"}:
+            return {"status":"research_only","reason":"bathroom_level_required"}
+        if review.get("shared_access") is not True:
+            return {"status":"research_only","reason":"shared_bath_access_not_supported"}
+        if level!="main_living_level":
+            if review.get("main_level_alternatives_reviewed") is not True or not review.get("main_level_rejection_reason"):
+                return {"status":"research_only","reason":"main_level_first"}
+            if level=="basement" and (review.get("finished_usable_route") is not True or not review.get("operator_acceptance_source")):
+                return {"status":"research_only","reason":"basement_fallback_requires_usable_route_and_operator_evidence"}
+        return {"status":"conditional_practical_option","preference":2 if level=="main_living_level" else 1 if level=="other_occupied_level" else 0,"level":level}
+    return {"status":"conditional_practical_option","preference":1}
+
 def evaluate_conversion(p, baseline, proposal, config):
     """Price an explicit proposal without changing the as-listed property."""
     def blocked(reason):
@@ -73,6 +102,7 @@ def evaluate_conversion(p, baseline, proposal, config):
         return blocked("conversion_underwriting_incomplete")
     return {"status":"conditional_layout_review", "buy_ready":False,
             "location":proposal["location"], "evidence_refs":proposal["evidence_refs"],
+            "practicality":assess_practicality(proposal),
             "cost_source":proposal["cost_source"], "incremental_rehab":cost,
             "added_bedrooms":add_beds,"added_full_bathrooms":add_baths,
             "before":before,"after":after,
