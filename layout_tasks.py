@@ -35,6 +35,6 @@ def layout_tasks(rows, picks, config):
                       "floorplan_refs":plan_refs,"registered_floorplans":refs,"visually_reviewed_floorplans":seen,
                       "status":status,"design_review_prompt":DESIGN_PROMPT,"annotation_required_if_feasible":True,"annotation_verified":False,
                       "next_action":("Second full bath: " if bath else "Layout: ")+status.replace("_"," ")+
-                      "; compare feasible locations across all relevant levels and no change; prefer the best resident experience, not a fixed floor or the cheapest plumbing. Preserve bedrooms, circulation and essential common space. Check access, privacy, room dimensions, wet walls, total cost and financial impact. Basement requires a usable finished route and operator evidence. Trace the entire affected space before and after; run geometry validation and revise unusable remnants before annotating.",
+                      "; compare feasible locations across all relevant levels and no change; prefer the best resident experience, not a fixed floor or the cheapest plumbing. Preserve bedrooms, circulation and essential common space. Check access, privacy, room dimensions, wet walls, total cost and financial impact. Basement requires a usable finished route and operator evidence. Use the whole-house design brief before proposing a location; review the remaining rooms and annotate only a sensible concept. Optional measured geometry checks support the design.",
                       "publication_allowed":False,"buy_ready":False})
     return tasks
