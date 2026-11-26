@@ -34,8 +34,8 @@ class MediaRehabTests(unittest.TestCase):
 
     def test_paint_by_room_and_contingency(self):
         r=estimate_rehab([ITEM],RATES,.1)
-        self.assertEqual((r["total_low"],r["total_high"]),(594,660))
-        self.assertEqual(r["priced_items"][0]["price_status"],"historical_quote")
+        self.assertEqual((r["total_low"],r["total_high"]),(660,660))
+        self.assertEqual(r["priced_items"][0]["price_status"],"owner_confirmed_rate")
 
     def test_blinds_material_and_labor_separate(self):
         items=[dict(ITEM,quantity=6,unit="blind",rate_id=rate) for rate in ("blind_material","blind_labor")]
@@ -49,7 +49,7 @@ class MediaRehabTests(unittest.TestCase):
 
     def test_partial_total_not_rehab_budget(self):
         r=estimate_rehab([ITEM,dict(ITEM,rate_id="unknown")],RATES,.1)
-        self.assertEqual(r["priced_subtotal_low"],540)
+        self.assertEqual(r["priced_subtotal_low"],600)
         self.assertIsNone(r["total_low"])
 
     def test_patch_scope_requires_actual_quantity_and_evidence(self):
@@ -72,6 +72,42 @@ class MediaRehabTests(unittest.TestCase):
     def test_pipeline_does_not_replace_baseline_rehab(self):
         p=prop(scenarios=[scenario()],media_manifest=MANIFEST,rehab_scope=[ITEM],rehab_contingency_rate=.1)
         row=run({"properties":[p]},CONFIG,TODAY)["rows"][0]
-        self.assertEqual(row["rehab_estimate"]["total_low"],594)
+        self.assertEqual(row["rehab_estimate"]["total_low"],660)
         self.assertEqual(row["scenarios"][0]["rehab"],10000)
         self.assertEqual(row["media_review"]["inspected_count"],0)
+
+    def test_task_default_selects_joe_lvp_rate(self):
+        item={"name":"LVP installation","task_id":"lvp_install","unit":"sqft","quantity":200,"evidence_refs":["p1"]}
+        r=estimate_rehab([item],RATES,0)
+        self.assertEqual(r["total_high"],700)
+        self.assertEqual(r["priced_items"][0]["contractor"],"Joe M Bazzoun")
+        self.assertIn("20 mil",next(x["evidence"] for x in RATES["rates"] if x["id"]=="joe_lvp_installed"))
+
+    def test_choose_contractor_without_code_changes(self):
+        import copy
+        catalog=copy.deepcopy(RATES)
+        catalog["contractors"].append({"id":"alternative","name":"Alternative contractor"})
+        catalog["rates"].append({"id":"alternative_lvp","task_id":"lvp_install","contractor_id":"alternative",
+                                  "unit":"sqft","low":4,"high":4,"evidence":"Test quote","status":"historical_quote"})
+        item={"name":"LVP","task_id":"lvp_install","contractor_id":"alternative","unit":"sqft","quantity":200,"evidence_refs":["p1"]}
+        r=estimate_rehab([item],catalog,0)
+        self.assertEqual(r["total_high"],800)
+        self.assertEqual(r["priced_items"][0]["selected_rate_id"],"alternative_lvp")
+
+    def test_carpet_unit_uncertain_blocks_estimate(self):
+        for rate in ("joe_carpet_empty","joe_carpet_furniture"):
+            item={"name":"Carpet","rate_id":rate,"unit":"sqft","quantity":100,"evidence_refs":["p1"]}
+            self.assertIsNone(estimate_rehab([item],RATES,0)["total_high"])
+
+    def test_ambiguous_vendor_rates_require_explicit_selection(self):
+        import copy
+        catalog=copy.deepcopy(RATES)
+        catalog["rates"].append(dict(next(x for x in catalog["rates"] if x["id"]=="joe_lvp_installed"),id="second_joe_quote"))
+        item={"name":"LVP","task_id":"lvp_install","contractor_id":"joe_bazzoun","unit":"sqft","quantity":200,"evidence_refs":["p1"]}
+        self.assertIsNone(estimate_rehab([item],catalog,0)["total_high"])
+        item["rate_id"]="joe_lvp_installed"
+        self.assertEqual(estimate_rehab([item],catalog,0)["total_high"],700)
+
+    def test_wrong_task_rate_rejected(self):
+        item={"name":"Paint","task_id":"paint_room","rate_id":"joe_lvp_installed","unit":"sqft","quantity":200,"evidence_refs":["p1"]}
+        self.assertIsNone(estimate_rehab([item],RATES,0)["total_high"])
