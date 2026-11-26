@@ -63,8 +63,10 @@ def analyze(property_data, scenario, config):
     noi_yield = noi * 12 / total
     yield_ = pre_debt_cash * 12 / total
     passes = cf > config["min_monthly_cash_flow"] and coc >= config["min_cash_on_cash"]
-    if scenario.get("investor_required") is True:
-        passes = passes and noi_yield >= config["investor_pre_debt_yield"]
+    investor_ok = scenario.get("investor_required") is not True or noi_yield >= config["investor_pre_debt_yield"]
+    passes = passes and investor_ok
+    near_target = (investor_ok and coc >= config["min_cash_on_cash"] and
+                   cf >= config["min_monthly_cash_flow"] - config["near_target_cash_flow_tolerance"])
     asking = property_data.get("asking_price")
     if not number(asking) or asking <= 0:
         return incomplete("asking_price_unverified")
@@ -74,7 +76,7 @@ def analyze(property_data, scenario, config):
         credible = bool(scenario.get("negotiation_evidence")) and discount <= config["near_hit_max_discount"]
         qualification = "near_hit" if passes and credible else "conditional" if passes else "failed"
     else:
-        qualification = "qualified" if passes else "failed"
+        qualification = "qualified" if passes else "near_target" if near_target else "failed"
     return {
         "qualification":qualification, "financial_thresholds_met":passes,
         "buy_ready":False, "price_status":"proposed_not_accepted" if negotiated else "asking_or_above",
