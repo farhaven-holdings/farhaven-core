@@ -40,6 +40,8 @@ def current_status(p, scanned):
                     continue
             elif not https(e.get("url")) or method=="seller_message":
                 continue
+            if status=="private_available" and typ!="seller_direct":
+                continue
             if typ=="zillow_off_market" and (method!="live_api" or status not in ARCHIVE):
                 continue
             if status not in {"active","private_available","pending","under_contract","coming_soon",*ARCHIVE}:
@@ -115,13 +117,17 @@ def plan(result,config,scanned_at,owner_status_by_key=None):
             quarantine.append({"key":key,"reason":"current_price_or_direct_link_not_verified"})
             continue
         cases=row.get("scenarios") or row.get("screening_scenarios") or []
-        cases=[s for s in cases if s.get("qualification") in {"qualified","near_hit","negotiation_review","near_target"} and arithmetic_ok(s,config)
-               and s["net_monthly_cash_flow"]>=config["min_monthly_cash_flow"]-config["near_target_cash_flow_tolerance"]
-               and s["cash_on_cash"]>=config["min_cash_on_cash"] and 0<=p["asking_price"]-s["price"]<=config["near_hit_max_discount"]]
-        if not cases:
+        cases=[s for s in cases if arithmetic_ok(s,config) and 0<=p["asking_price"]-s["price"]<=config["near_hit_max_discount"]]
+        eligible=[s for s in cases if s.get("qualification") in {"qualified","near_hit","negotiation_review","near_target"}
+                  and s["net_monthly_cash_flow"]>=config["min_monthly_cash_flow"]-config["near_target_cash_flow_tolerance"]
+                  and s["cash_on_cash"]>=config["min_cash_on_cash"]]
+        if not eligible:
             quarantine.append({"key":key,"reason":"no_valid_target_or_near_target_scenario"})
             continue
-        pick=shortlist([{**row,"scenarios":cases}],config)[0]
+        # Retain the actual asking-price comparison even when it fails the targets.
+        eligible_ids={id(s) for s in eligible}
+        safe_cases=[s if id(s) in eligible_ids else {**s,"qualification":"failed","financial_thresholds_met":False} for s in cases]
+        pick=shortlist([{**row,"scenarios":safe_cases}],config)[0]
         # Conservative: no buy readiness or email authorization from this planner.
         candidates.append({**pick,"key":key,"owner_status":status,"publication_allowed":True,
                            "confidence":"PRELIMINARY — verify actual costs, rent, occupancy and funding",
