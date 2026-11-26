@@ -5,6 +5,7 @@ The caller supplies actual media observations; this module does not inspect imag
 import re
 from filter_deals import number
 from analyze_deal import analyze
+from layout_geometry import validate_geometry
 
 # Description cues are leads, not proof of usable or legal space.
 CUES = ("bonus room", "office", "den", "study", "family room", "finished attic",
@@ -50,6 +51,9 @@ def assess_practicality(proposal):
         return {"status":"research_only","reason":"lost_capacity_or_common_space_not_modeled"}
     if review.get("usable_resident_access") is not True:
         return {"status":"research_only","reason":"resident_access_not_supported"}
+    geometry=validate_geometry(proposal.get("geometry"),"bathroom" if proposal.get("added_full_bathrooms",0)>0 else "bedroom")
+    if geometry["status"]!="geometry_passed":
+        return {"status":"research_only","reason":geometry["reason"],"geometry_review":geometry}
     if proposal.get("added_full_bathrooms",0)>0:
         level=review.get("level")
         if level not in {"main_living_level","other_occupied_level","basement"}:
@@ -67,8 +71,8 @@ def assess_practicality(proposal):
             return {"status":"research_only","reason":"basement_requires_usable_route_and_operator_evidence"}
         return {"status":"conditional_practical_option","preference":2 if fit=="preferred" else 1,
                 "resident_fit":fit,"fit_rationale":review["fit_rationale"],"level":level,
-                "level_comparison":review["level_comparison"]}
-    return {"status":"conditional_practical_option","preference":1}
+                "level_comparison":review["level_comparison"],"geometry_review":geometry}
+    return {"status":"conditional_practical_option","preference":1,"geometry_review":geometry}
 
 def evaluate_conversion(p, baseline, proposal, config):
     """Price an explicit proposal without changing the as-listed property."""
