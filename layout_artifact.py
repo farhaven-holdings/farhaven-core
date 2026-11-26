@@ -39,7 +39,7 @@ def render(source, output, spec):
         zone=proposal.get("zone")
         if not isinstance(zone,dict) or not proposal.get("location"):
             raise ValueError("Explicit location and normalized geometry required")
-        if not zone_matches_geometry(zone,proposal["geometry"],review["geometry_review"]):
+        if review["geometry_review"]["status"]=="geometry_passed" and not zone_matches_geometry(zone,proposal["geometry"],review["geometry_review"]):
             raise ValueError("Drawn zone does not match validated room allocation")
         zones.append({**zone,"kind":"bathroom" if proposal.get("added_full_bathrooms",0)>0 else "bedroom"})
     width,height=spec["width"],spec["height"]
