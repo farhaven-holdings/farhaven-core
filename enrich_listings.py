@@ -6,7 +6,7 @@ FIELDS = {"listing_url","description","square_feet","bathrooms","full_bathrooms"
           "photo_refs","floorplan_refs","media_manifest","media_observations",
           "rehab_scope","rehab_contingency_rate","rent_ready_scope_complete",
           "layout_proposals","cost_estimates","financing_options","negotiation_evidence",
-          "status_evidence","legal_capacity_source","legal_paying_beds","legal_paying_residents","refinance_scenarios"}
+          "expense_evidence","status_evidence","legal_capacity_source","legal_paying_beds","legal_paying_residents","refinance_scenarios"}
 FACTS = {"square_feet","bathrooms","full_bathrooms","legal_paying_beds","legal_paying_residents"}
 
 def merge_evidence(listings, evidence, as_of):
