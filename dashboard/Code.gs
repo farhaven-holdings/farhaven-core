@@ -143,13 +143,28 @@ function strategies_(c,id){
   return {current:current,history:history,pursuit:!error&&picks.length===1?picks[0]:null,error:error};
 }
 
+// Presentation geography, independent of underwriting assumptions.
+const AREA_CITIES={
+ 'Detroit':['Detroit'],
+ 'Macomb':['Warren','Center Line','Centerline','Eastpointe','East Detroit','Roseville','St Clair Shores','Saint Clair Shores','Sterling Heights','Clinton Township','Clinton Twp','Mount Clemens','Mt Clemens','Fraser','Utica','Harrison Township','Harrison Twp','Shelby Township','Shelby Twp','Macomb Township','Macomb Twp','New Baltimore'],
+ 'Downriver':['Wyandotte','Taylor','Trenton','Brownstown','Brownstown Township','Brownstown Twp','Allen Park','Lincoln Park','Southgate','Riverview','Flat Rock','Gibraltar','Ecorse','River Rouge','Rockwood','Woodhaven','Melvindale','Grosse Ile','Grosse Ile Township','Huron Township','Huron Twp'],
+ 'Oakland':['Southfield','Lathrup Village','Ferndale','Oak Park','Hazel Park','Pontiac','Royal Oak','Madison Heights','Berkley','Huntington Woods','Troy','Farmington','Farmington Hills','Birmingham','Bloomfield Hills','Bloomfield Township','Oakland Township'],
+ 'Eastside suburbs':['Harper Woods','Grosse Pointe','Grosse Pointe Park','Grosse Pointe Farms','Grosse Pointe Woods','Grosse Pointe Shores'],
+ 'Western Wayne':['Romulus','Inkster','Garden City','Westland','Wayne','Dearborn','Dearborn Heights','Livonia','Redford','Redford Township','Redford Twp','Canton','Canton Township','Canton Twp','Belleville','Van Buren Township']
+};
+function areaForCity_(city){
+ const norm=v=>str_(v).toLowerCase().replace(/\./g,'').replace(/\s+/g,' ').trim();
+ const key=norm(city);
+ for(const area of Object.keys(AREA_CITIES))if(AREA_CITIES[area].some(c=>norm(c)===key))return area;
+ return 'Unclassified';
+}
 function rowModel_(c,id) {
   const r=c.dealMap[id].values, pos=c.bestIds.indexOf(id);
   const decision=str_(r[49]), availability=str_(r[11]), owner=currentStatus_(c,id);
   const archived=CLOSED_PUBLIC.includes(availability.toLowerCase()) || ['Pass','Closed','Owned'].includes(owner) || /^pass\b/i.test(decision) || /^pass\b/i.test(str_(r[12]));
   const comparison=strategies_(c,id),chosen=archived?null:comparison.pursuit;
   const d={
-    id:id,address:str_(r[1]),city:str_(r[2]),zip:str_(r[4]),beds:num_(r[6]),baths:num_(r[7]),residents:num_(r[8]),
+    id:id,address:str_(r[1]),city:str_(r[2]),area:areaForCity_(r[2]),zip:str_(r[4]),beds:num_(r[6]),baths:num_(r[7]),residents:num_(r[8]),
     operator:str_(r[10]||r[9]),availability:availability,stage:str_(r[12]),decision:decision,ownerStatus:owner,saved:favorite_(c,id),
     ask:num_(r[13]),target:num_(r[57]),rehab:num_(r[15]),cash:num_(r[51]),cf:num_(r[52]),coc:num_(r[53]),rent:num_(r[58]),
     funding:str_(r[48]),confidence:str_(r[38]),lastSeen:str_(r[39]),checked:str_(r[40]),next:str_(r[41]),url:str_(r[42]),
@@ -370,7 +385,7 @@ h1{font:600 clamp(38px,4.1vw,58px)/1.04 var(--serif);letter-spacing:-.055em}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;border:1px solid #bfc7bd;background:var(--paper);border-radius:8px;padding:8px 12px;white-space:nowrap;font-size:12px;font-weight:650;text-decoration:none}
 .btn:hover{background:var(--soft);text-decoration:none}.btn.primary{border-color:var(--pine);background:var(--pine);color:white}.btn.primary:hover{background:var(--pine-dark)}.btn.small{min-height:34px;padding:6px 10px}.btn.link{background:transparent;border-color:transparent;color:var(--pine);padding:6px 0}.btn.link:hover{text-decoration:underline}
 .mast-tools .btn{height:38px}.mast-tools .icon svg{width:17px;height:17px}
-.filters{display:grid;grid-template-columns:minmax(180px,1.65fr) repeat(5,minmax(110px,1fr)) auto;gap:8px;align-items:end;margin:17px 0 0}
+.filters{display:grid;grid-template-columns:minmax(180px,1.65fr) repeat(6,minmax(100px,1fr)) auto;gap:8px;align-items:end;margin:17px 0 0}
 .field{min-width:0;display:flex;flex-direction:column;gap:5px}.field label{font-size:10px;font-weight:650;letter-spacing:.02em;color:var(--muted)}
 .field input,.field select,.status-select,textarea{font:inherit;border:1px solid #c5cac0;border-radius:8px;background:var(--paper);padding:8px 10px;min-height:39px;max-width:100%;width:100%;font-size:12px}
 .field input::placeholder{color:var(--muted)}.field select{padding-right:24px}.search-wrap{position:relative}.search-wrap .icon{position:absolute;left:11px;top:11px;color:var(--muted);pointer-events:none}.search-wrap input{padding-left:34px}
@@ -390,10 +405,10 @@ h1{font:600 clamp(38px,4.1vw,58px)/1.04 var(--serif);letter-spacing:-.055em}
 .heart{position:absolute;z-index:3;top:10px;right:10px;display:grid;place-items:center;width:40px;height:40px;min-width:40px;border-radius:50%;background:var(--paper);border:1px solid #cad3c8;color:var(--pine);box-shadow:0 2px 8px #173b3222;transition:background .15s ease,color .15s ease,border-color .15s ease}
 .heart svg{height:21px;width:21px;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.heart svg path{fill:none}.heart[aria-pressed=true]{color:#d72b45;border-color:#e4b2bb}.heart[aria-pressed=true] svg path{fill:currentColor;stroke:currentColor}.heart:hover{background:#eef1ea}.heart[aria-pressed=true]:hover{background:#fff0f2}.heart:disabled{opacity:.75}.heart.inline-heart{position:static;flex-shrink:0;box-shadow:none;min-width:36px;width:36px;height:36px}
 .photo-credit{position:absolute;bottom:8px;right:10px;color:#fff;background:#172a24b8;font-size:9px;padding:3px 6px;border-radius:4px;z-index:2;pointer-events:none}
-.listing-content{display:grid;flex:1;grid-template-rows:46px 42px 60px 44px 18px 38px;padding:14px 15px 13px;gap:8px;min-width:0}
+.listing-content{display:grid;flex:1;grid-template-rows:46px 60px 60px 44px 18px 38px;padding:14px 15px 13px;gap:8px;min-width:0}
 .price-block{display:grid;grid-template-rows:29px 15px;gap:2px;min-width:0}.price-line{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
 .ask-price{font:700 27px/1.1 var(--serif);font-variant-numeric:tabular-nums;letter-spacing:-.045em;white-space:nowrap}
-.listing-address{min-width:0;display:flex;flex-direction:column;gap:3px}.address{border:0;padding:0;text-align:left;background:none;font-weight:700;font-size:15px;color:var(--ink);line-height:1.3}.address:hover{color:var(--pine);text-decoration:underline}
+.area-label{display:block;width:fit-content;max-width:100%;padding:0;border:0;background:none;text-align:left;color:var(--pine-dark);font-size:11px;line-height:15px;font-weight:750;letter-spacing:.045em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.area-label:hover{text-decoration:underline}.area-label:focus-visible{outline:2px solid var(--pine);outline-offset:2px}.listing-address{min-width:0;display:flex;flex-direction:column;gap:3px}.address{border:0;padding:0;text-align:left;background:none;font-weight:700;font-size:15px;color:var(--ink);line-height:1.3}.address:hover{color:var(--pine);text-decoration:underline}
 .listing-address .address,.listing-meta,.listing-status,.target-line,.card-verdict{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .listing-address .address{max-width:100%;width:fit-content}.listing-meta{font-size:12px;color:var(--muted);line-height:1.4}.target-line{font-size:11px;color:var(--muted);line-height:15px}
 .listing-status{max-width:47%;font-size:10px;font-weight:650;color:var(--muted);background:#eceee9;border-radius:12px;padding:4px 8px;text-align:center}.listing-status.active{color:var(--pine-dark);background:var(--soft)}.listing-status.uncertain{color:var(--warn);background:var(--warn-bg)}
@@ -456,7 +471,7 @@ dialog[open]{animation:drawer-in .18s ease-out}@keyframes drawer-in{from{transfo
 <section class="hero" aria-label="Deal watchlist overview"><div><h1>Deal Watchlist</h1><p class="intro">Detroit-area investment opportunities · Estimated returns require verification.</p></div>
 <section class="plan-panel" aria-labelledby="planHeading"><div class="plan-head"><h2 id="planHeading">My deal plan</h2><button type="button" id="planSaved" class="plan-link">View saved <span class="icon" data-glyph="arrow"></span></button></div><div class="metrics" id="planMetrics" aria-live="polite" aria-atomic="true"><div class="metric metric-return"><div class="v" id="planCf">—</div><div class="k">Est. net / mo</div></div><div class="metric"><div class="v" id="planCash">—</div><div class="k">Total cash needed</div></div><div class="metric"><div class="v" id="planCount">—</div><div class="k">Saved deals</div></div><div class="metric metric-return"><div class="v" id="planCoc">—</div><div class="k">Blended CoC · upfront</div></div></div><p id="planNote" class="plan-note" aria-live="polite">Loading your saved deals…</p></section></section>
 <nav class="tabs" aria-label="Deal views" id="tabs"><button class="tab" data-tab="best" aria-pressed="true"><span class="icon" data-glyph="bars"></span>Best <span class="count" id="nBest"></span></button><button class="tab" data-tab="pipeline" aria-pressed="false"><span class="icon" data-glyph="layers"></span>Pipeline <span class="count" id="nPipeline"></span></button><button class="tab" data-tab="saved" aria-pressed="false"><span class="icon" data-glyph="heart"></span>Saved <span class="count" id="nSaved"></span></button><button class="tab" data-tab="archive" aria-pressed="false"><span class="icon" data-glyph="archive"></span>Archive <span class="count" id="nArchive"></span></button></nav>
-<div class="filters"><div class="field search"><label for="search">Find a property</label><div class="search-wrap"><span class="icon" data-glyph="search"></span><input id="search" type="search" placeholder="Address, city or ZIP"></div></div><div class="field"><label for="city">Market</label><select id="city"><option value="">All markets</option></select></div><div class="field"><label for="rehab">Max rehab</label><select id="rehab"><option value="">Any</option><option value="0">No rehab</option><option value="5000">$5,000</option><option value="10000">$10,000</option><option value="20000">$20,000</option></select></div><div class="field"><label for="cash">Max cash</label><select id="cash"><option value="">Any</option><option value="40000">$40,000</option><option value="60000">$60,000</option><option value="100000">$100,000</option></select></div><div class="field"><label for="minCf">Min net / mo</label><select id="minCf"><option value="">Any</option><option value="1000">$1,000+</option><option value="1500">$1,500+</option><option value="2000">$2,000+</option></select></div><div class="field"><label for="sort">Sort</label><select id="sort"><option value="rank">Scout order</option><option value="cf">Net cash flow</option><option value="coc">Cash-on-cash</option><option value="rehab">Lowest rehab</option><option value="cash">Lowest cash</option><option value="ask">Lowest price</option></select></div><button class="btn small" id="clearFilters">Reset</button></div>
+<div class="filters"><div class="field search"><label for="search">Find a property</label><div class="search-wrap"><span class="icon" data-glyph="search"></span><input id="search" type="search" placeholder="Address, area, city or ZIP"></div></div><div class="field"><label for="area">Area</label><select id="area"><option value="">All areas</option></select></div><div class="field"><label for="city">City</label><select id="city"><option value="">All cities</option></select></div><div class="field"><label for="rehab">Max rehab</label><select id="rehab"><option value="">Any</option><option value="0">No rehab</option><option value="5000">$5,000</option><option value="10000">$10,000</option><option value="20000">$20,000</option></select></div><div class="field"><label for="cash">Max cash</label><select id="cash"><option value="">Any</option><option value="40000">$40,000</option><option value="60000">$60,000</option><option value="100000">$100,000</option></select></div><div class="field"><label for="minCf">Min net / mo</label><select id="minCf"><option value="">Any</option><option value="1000">$1,000+</option><option value="1500">$1,500+</option><option value="2000">$2,000+</option></select></div><div class="field"><label for="sort">Sort</label><select id="sort"><option value="rank">Scout order</option><option value="cf">Net cash flow</option><option value="coc">Cash-on-cash</option><option value="rehab">Lowest rehab</option><option value="cash">Lowest cash</option><option value="ask">Lowest price</option></select></div><button class="btn small" id="clearFilters">Reset</button></div>
 <div class="results-line"><div class="results-title"><h2 id="sectionTitle">Best opportunities</h2><span id="resultCount" aria-live="polite">Loading…</span></div><div class="results-tools"><span class="sync" id="lastRefresh" aria-live="polite">Connecting…</span><div class="view-toggle" id="viewToggle" aria-label="Display mode"><button type="button" data-view="cards" aria-pressed="true"><span class="icon" data-glyph="cards"></span>Cards</button><button type="button" data-view="table" aria-pressed="false"><span class="icon" data-glyph="table"></span>Table</button><button type="button" data-view="map" aria-pressed="false"><span class="icon" data-glyph="pin"></span>Map</button></div></div></div>
 <section id="dealCards" class="listing-grid" aria-label="Properties"></section>
 <div class="table-frame" id="tableView" tabindex="0" aria-label="Scrollable deal comparison" hidden><table aria-describedby="resultCount"><thead><tr><th class="rank" scope="col">#</th><th scope="col">Property</th><th scope="col" class="num">Ask / target</th><th scope="col" class="num">Rehab</th><th scope="col" class="num">Cash upfront</th><th scope="col" class="num">Est. net / mo</th><th scope="col" class="num">Est. CoC</th><th scope="col">Scout verdict</th><th scope="col">My status</th></tr></thead><tbody id="dealRows"></tbody></table></div>
@@ -537,13 +552,34 @@ async function load(silent=false){
   if(!silent||!state.data)notify(e.message,true);
  }finally{busy(false);}
 }
+function dealArea(d){return d.area||'Unclassified';}
+function fillFilter(id,label,values){
+ const select=$(id),old=select.value;select.replaceChildren(new Option(label,''));
+ [...new Set(values.filter(Boolean))].sort().forEach(v=>select.add(new Option(v,v)));
+ select.value=[...select.options].some(o=>o.value===old)?old:'';
+}
+function renderGeographyFilters(){
+ const deals=state.data.deals;
+ fillFilter('area','All areas',deals.map(dealArea));
+ const area=$('area').value;
+ fillFilter('city','All cities',deals.filter(d=>!area||dealArea(d)===area).map(d=>d.city));
+}
+function chooseArea(area){
+ $('area').value=area;$('city').value='';
+ renderGeographyFilters();renderRows();
+}
+function areaLabel(d){
+ const b=el('button','area-label',dealArea(d));b.type='button';
+ b.setAttribute('aria-label','Filter by area: '+dealArea(d));b.title='Show '+dealArea(d)+' properties in this view';
+ b.addEventListener('click',()=>chooseArea(dealArea(d)));return b;
+}
 function renderAll(){
  const d=state.data,g=groups();
  renderPlan(d.deals);
  ['best','pipeline','saved','archive'].forEach(k=>$('n'+k[0].toUpperCase()+k.slice(1)).textContent=g[k].length);
  $('lastRefresh').textContent='Synced '+d.refreshedAt;
  const log=d.lastLog;$('logDate').textContent=log?log.date+' · '+log.type:'No scan log yet';$('logResult').textContent=log?log.result:'—';$('logGaps').textContent=log?log.gaps:'';
- const city=$('city'),old=city.value;city.replaceChildren(new Option('All markets',''));[...new Set(d.deals.map(x=>x.city).filter(Boolean))].sort().forEach(c=>city.add(new Option(c,c)));city.value=[...city.options].some(o=>o.value===old)?old:'';
+ renderGeographyFilters();
  renderRows();
 }
 function statusSelect(d){
@@ -610,7 +646,7 @@ function makeCard(d){
  const card=el('article','listing');card.append(makePhoto(d));const content=el('div','listing-content');
  const priceBlock=el('div','price-block'),price=el('div','price-line'),availability=el('div','listing-status'+availabilityClass(d),availabilityText(d));availability.title=availabilityTitle(d);price.append(el('div','ask-price',money(d.ask)),availability);priceBlock.append(price);
  const target=el('div','target-line',[d.target!==null&&d.target!==undefined&&d.target!==d.ask?'Target '+money(d.target):'',d.refi?'After refi: '+money(Math.max(0,d.cashRemaining))+' retained':''].filter(Boolean).join(' · '));target.title=target.textContent;priceBlock.append(target);content.append(priceBlock);
- const address=el('div','listing-address'),btn=el('button','address',d.address);btn.type='button';btn.title=d.address;btn.addEventListener('click',()=>openDetails(d.id));const meta=el('div','listing-meta',[d.city+(d.zip?' '+d.zip:''),n(d.beds)+' bd',n(d.baths)+' ba'].join(' · '));meta.title=meta.textContent;address.append(btn,meta);content.append(address);
+ const address=el('div','listing-address'),btn=el('button','address',d.address);btn.type='button';btn.title=d.address;btn.addEventListener('click',()=>openDetails(d.id));const meta=el('div','listing-meta',[d.city+(d.zip?' '+d.zip:''),n(d.beds)+' bd',n(d.baths)+' ba'].join(' · '));meta.title=meta.textContent;address.append(areaLabel(d),btn,meta);content.append(address);
  const returns=el('div','returns');returns.append(stat('Est. net / mo',money(d.cf),d.cf!==null&&d.cf<0),stat(cocLabel(d),cocDisplay(d),d.coc!==null&&d.coc<0));content.append(returns);
  const costs=el('div','cost-row');costs.append(stat('Cash upfront',money(d.cash)),stat('Rehab',money(d.rehab)));content.append(costs);
  const verdict=el('div','card-verdict'+(/^pass\b/i.test(d.decision||'')?' blocked':''),fundingLine(d));verdict.title=[fundingLine(d),d.confidence,d.refi?'Capital remaining after refi: '+money(Math.max(0,d.cashRemaining)):null].filter(Boolean).join(' · ');content.append(verdict);
@@ -624,9 +660,9 @@ function tableThumbnail(d){
 }
 function renderRows(){
  if(!state.data)return;
- const g=groups(),q=$('search').value.trim().toLowerCase(),city=$('city').value,rehab=$('rehab').value,cash=$('cash').value,minCf=$('minCf').value,sort=$('sort').value;
+ const g=groups(),q=$('search').value.trim().toLowerCase(),area=$('area').value,city=$('city').value,rehab=$('rehab').value,cash=$('cash').value,minCf=$('minCf').value,sort=$('sort').value;
  $('sectionTitle').textContent=descriptions[state.tab];
- let rows=g[state.tab].filter(d=>(!q||[d.address,d.city,d.zip,d.operator].join(' ').toLowerCase().includes(q))&&(!city||d.city===city)&&(!rehab||typeof d.rehab==='number'&&d.rehab<=Number(rehab))&&(!cash||typeof d.cash==='number'&&d.cash<=Number(cash))&&(!minCf||typeof d.cf==='number'&&d.cf>=Number(minCf)));
+ let rows=g[state.tab].filter(d=>(!q||[d.address,dealArea(d),d.city,d.zip,d.operator].join(' ').toLowerCase().includes(q))&&(!area||dealArea(d)===area)&&(!city||d.city===city)&&(!rehab||typeof d.rehab==='number'&&d.rehab<=Number(rehab))&&(!cash||typeof d.cash==='number'&&d.cash<=Number(cash))&&(!minCf||typeof d.cf==='number'&&d.cf>=Number(minCf)));
  if(sort==='rank'){rows.sort((a,b)=>(a.rank??9999)-(b.rank??9999));}else{const desc=sort==='cf'||sort==='coc';rows.sort((a,b)=>{const av=a[sort],bv=b[sort];if(av===null)return bv===null?0:1;if(bv===null)return -1;return desc?bv-av:av-bv;});}
  $('resultCount').textContent=rows.length+' of '+g[state.tab].length+' properties';
  const tbody=$('dealRows'),cards=$('dealCards');tbody.replaceChildren();cards.replaceChildren();
@@ -636,7 +672,7 @@ function renderRows(){
  if(cardView)rows.forEach(d=>cards.append(makeCard(d)));
  else if(!mapView)rows.forEach(d=>{
   const tr=el('tr');tr.append(el('td','rank',d.rank??'—'));
-  const addr=el('td','address-cell'),btn=el('button','address',d.address);btn.type='button';btn.title=d.address;btn.addEventListener('click',()=>openDetails(d.id));const title=el('div','table-title'),meta=el('div','secondary',d.city+' · '+n(d.beds)+' bd / '+n(d.baths)+' ba'),availability=el('div','secondary',availabilityText(d));meta.title=meta.textContent;availability.title=availabilityTitle(d);title.append(btn,meta,availability);const wrap=el('div','table-address');wrap.append(tableThumbnail(d),title,makeHeart(d,true));addr.append(wrap);tr.append(addr);
+  const addr=el('td','address-cell'),btn=el('button','address',d.address);btn.type='button';btn.title=d.address;btn.addEventListener('click',()=>openDetails(d.id));const title=el('div','table-title'),meta=el('div','secondary',d.city+' · '+n(d.beds)+' bd / '+n(d.baths)+' ba'),availability=el('div','secondary',availabilityText(d));meta.title=meta.textContent;availability.title=availabilityTitle(d);title.append(areaLabel(d),btn,meta,availability);const wrap=el('div','table-address');wrap.append(tableThumbnail(d),title,makeHeart(d,true));addr.append(wrap);tr.append(addr);
   const price=el('td','num',money(d.ask));if(d.target!==null&&d.target!==d.ask)price.append(el('div','secondary','Target '+money(d.target)));const capital=el('td','num',money(d.cash)),returnCell=el('td','num',cocDisplay(d));
   if(d.refi){capital.append(el('div','secondary','Retained '+money(Math.max(0,d.cashRemaining))));returnCell.append(el('div','secondary','Post-refi'));}
   tr.append(price,el('td','num',money(d.rehab)),capital,el('td','num cashflow'+(d.cf!==null&&d.cf<0?' negative':''),money(d.cf)),returnCell);
@@ -675,7 +711,7 @@ function mapList(){
   const thumb=tableThumbnail(d),title=el('div','table-title'),address=el('button','address',d.address);
   address.type='button';address.title=d.address;address.setAttribute('aria-label','Show '+d.address+' on map');address.setAttribute('aria-pressed',String(m.selected===d.id));address.addEventListener('click',()=>selectMapDeal(d.id,false));
   const meta=el('div','secondary',[d.city,n(d.beds)+' bd',n(d.baths)+' ba'].join(' · '));meta.title=meta.textContent;
-  const availability=el('div','secondary',availabilityText(d));availability.title=availabilityTitle(d);title.append(address,meta,availability);if(d.strategyName)title.append(el('div','secondary',fundingLine(d)));item.append(thumb,title,makeHeart(d,true));
+  const availability=el('div','secondary',availabilityText(d));availability.title=availabilityTitle(d);title.append(areaLabel(d),address,meta,availability);if(d.strategyName)title.append(el('div','secondary',fundingLine(d)));item.append(thumb,title,makeHeart(d,true));
   const stats=el('div','map-inline-stats');[['Ask',money(d.ask)],['Est. net / mo',money(d.cf)],[cocLabel(d),cocDisplay(d)],['Upfront cash',money(d.cash)],['Rehab',money(d.rehab)]].forEach(([label,val],i)=>{if(i===0)return;const cell=el('div');cell.append(el('small','',label),el('strong',i===1||i===2?'key':'',val));stats.append(cell);});
   const controls=el('div','map-item-actions'),caption=el('span','location-status',money(d.ask)+' · '+d.ownerStatus+' · '+(validPoint(pointFor(d))?'Location matched':knownLocation(d)?'Unmapped':'Location pending'));
   const details=el('button','btn small','Details');details.type='button';details.setAttribute('aria-label','Details for '+d.address);details.addEventListener('click',()=>openDetails(d.id));controls.append(caption,details);item.append(stats,controls);container.append(item);
@@ -823,7 +859,7 @@ function renderStrategySection(data){
 }
 
 function renderDetails(data){
- const d=data.deal,f=data.facts,body=$('detailBody');body.replaceChildren();$('detailTitle').textContent=d.address;$('detailKicker').textContent=[d.city,d.zip,d.rank?'Scout rank '+d.rank:'Property review'].filter(Boolean).join(' / ');
+ const d=data.deal,f=data.facts,body=$('detailBody');body.replaceChildren();$('detailTitle').textContent=d.address;$('detailKicker').textContent=[dealArea(d),d.city,d.zip,d.rank?'Scout rank '+d.rank:'Property review'].filter(Boolean).join(' / ');
  const actions=el('div','detail-actions'),lab=el('label','','My status');const s=statusSelect(d);s.id='detailStatus';lab.htmlFor=s.id;actions.append(lab,s,makeHeart(d,true));const url=safeUrl(d.url);if(url){const a=el('a','btn small','Open listing ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';actions.append(a);}body.append(actions);
  const media=el('div','detail-media'),fallback=el('div','photo-fallback');fallback.append(glyph('house'),el('span','','Photo unavailable'));media.append(fallback);const primaryPhoto=imageSource(d);if(primaryPhoto){const img=el('img','detail-photo');img.alt='Listing photo of '+d.address;img.referrerPolicy='no-referrer';fallback.hidden=true;img.addEventListener('error',()=>{img.remove();fallback.hidden=false;},{once:true});img.src=primaryPhoto;media.append(img);}body.append(media);
  if(d.strategyName)body.append(el('p','strategy-title',fundingLine(d)));
@@ -838,10 +874,10 @@ function renderDetails(data){
 }
 function closeDetails(){if(state.busy){notify('Wait for the current save to finish.');return;}const draft=state.noteDraft;if(draft&&draft.element.value!==draft.original&&!confirm('Discard the unsaved note?'))return;$('details').close();}
 $('closeDetails').addEventListener('click',closeDetails);$('details').addEventListener('cancel',e=>{e.preventDefault();closeDetails();});$('details').addEventListener('close',()=>{state.detailId=null;state.noteDraft=null;state.detailSeq++;});
-$('refresh').addEventListener('click',()=>load());$('clearFilters').addEventListener('click',()=>{['search','city','rehab','cash','minCf'].forEach(x=>$(x).value='');$('sort').value='rank';renderRows();});
+$('refresh').addEventListener('click',()=>load());$('clearFilters').addEventListener('click',()=>{['search','area','city','rehab','cash','minCf'].forEach(x=>$(x).value='');$('sort').value='rank';if(state.data)renderGeographyFilters();renderRows();});
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b||!state.data)return;state.tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderRows();});
 $('planSaved').addEventListener('click',()=>{if(state.data)document.querySelector('[data-tab=saved]').click();});
-$('search').addEventListener('input',renderRows);['city','rehab','cash','minCf','sort'].forEach(x=>$(x).addEventListener('change',renderRows));
+$('area').addEventListener('change',()=>{if(state.data)renderGeographyFilters();renderRows();});$('search').addEventListener('input',renderRows);['city','rehab','cash','minCf','sort'].forEach(x=>$(x).addEventListener('change',renderRows));
 $('viewToggle').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;state.view=b.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderRows();});
 document.querySelectorAll('[data-glyph]').forEach(node=>node.append(glyph(node.dataset.glyph)));
 function autoRefresh(){if(document.visibilityState!=='visible'||state.busy||$('details').open||['INPUT','SELECT','TEXTAREA','BUTTON'].includes(document.activeElement?.tagName))return;load(true);}

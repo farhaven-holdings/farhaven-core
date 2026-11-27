@@ -151,3 +151,11 @@ test('bad or stale strategy math and duplicate selection cannot override legacy'
  const f=fake();const x=extendStrategy(f);f.cells['Financing Options'].push([...x.slice(0,23),'b'.repeat(64),...x.slice(24)]);
  const d=f.c.getDashboard().deals[0];assert.equal(d.cash,30000);assert.match(d.strategyWarning,/Conflicting/);
 });
+
+test('geographic labels are explicit and independent of rent market',()=>{
+ const f=fake(),cases={'Warren':'Macomb','Center Line':'Macomb',' centerline ':'Macomb','Eastpointe':'Macomb','Clinton Township':'Macomb','Taylor':'Downriver','Wyandotte':'Downriver','Trenton':'Downriver','Brownstown Township':'Downriver','Detroit':'Detroit','Southfield':'Oakland','Hazel Park':'Oakland','Pontiac':'Oakland','Romulus':'Western Wayne','Inkster':'Western Wayne','Garden City':'Western Wayne','Westland':'Western Wayne','Harper Woods':'Eastside suburbs','Grosse Pointe Woods':'Eastside suburbs','Unknown Place':'Unclassified','':'Unclassified'};
+ for(const [city,area] of Object.entries(cases))assert.equal(f.c.areaForCity_(city),area,city);
+ f.cells.Deals[1][2]='Center Line';f.cells.Deals[1][3]='Warren / Macomb';
+ assert.equal(f.c.getDashboard().deals[0].area,'Macomb');assert.equal(f.c.getDealDetails('P1').deal.area,'Macomb');assert.equal(f.writes.length,0);
+ f.cells.Deals[1][2]='Southfield';f.cells.Deals[1][3]='southfield_downriver';assert.equal(f.c.getDashboard().deals[0].area,'Oakland');
+});
