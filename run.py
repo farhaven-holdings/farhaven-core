@@ -4,7 +4,7 @@ from collections import Counter
 from datetime import date
 import json
 from pathlib import Path
-from filter_deals import filter_listings
+from filter_deals import filter_listings, property_key
 from analyze_deal import analyze
 from scenarios import generate, shortlist
 from analyze_layout import review_layout, evaluate_conversion
@@ -15,6 +15,7 @@ from optimize_deal import optimize, improvement_queue, capacity_review
 from enrich_listings import merge_evidence
 from validate_config import validate_config, validate_catalog
 from refinance import refinance
+from strategy_comparison import compare as compare_strategies
 from zillow_adapter import normalize_search
 from watchlist_plan import sheet_preview
 from reconcile_sources import reconcile
@@ -47,7 +48,6 @@ def run(payload, config, as_of, rehab_catalog=None):
         key=property_key(page)
         if key:pages.setdefault(key,[]).append(page)
     if pages:
-        from filter_deals import property_key
         for p in enrichment["properties"]:
             if p.get("photo_evidence"):continue
             for page in pages.get(property_key(p),[]):
@@ -100,6 +100,8 @@ def run(payload, config, as_of, rehab_catalog=None):
         # Sensitivities are calculated separately from signed calculation records.
         row["sensitivity_by_calculation"] = {r["calculation_id"]:stress(r,config,risk) for r in (row.get("scenarios") or row.get("screening_scenarios") or []) if "calculation_id" in r}
         row["funding_research"] = funding_research(p, inputs, row, config)
+        # Financing is core research, never skipped with optional media/layout.
+        row["strategy_comparison"] = compare_strategies(p,row,config)
         row["_research_inputs"] = inputs
     # Core ledger is complete before any optional visual or design work.
     ledger = candidate_ledger(rows,config)
@@ -133,7 +135,7 @@ def run(payload, config, as_of, rehab_catalog=None):
             auxiliary_errors.append({"key":p.get("address"),"error":type(exc).__name__,"detail":str(exc)})
     result = {"as_of":as_of.isoformat(), "config_version":config["version"],
             "fetched_count":len(properties),
-            "candidate_ledger":ledger,"listing_photo_report":photo_report(rows,as_of),"coverage_report":coverage,"auxiliary_errors":auxiliary_errors,
+            "candidate_ledger":ledger,"strategy_comparisons":[{"property_key":property_key(r["property"]),"address":r["property"].get("address"),**r["strategy_comparison"]} for r in rows if "strategy_comparison" in r],"listing_photo_report":photo_report(rows,as_of),"coverage_report":coverage,"auxiliary_errors":auxiliary_errors,
             "enrichment_errors":enrichment["errors"],
             "reconciliation_errors":reconciliation_errors,
             "discovery_counts":dict(Counter(r["status"] for r in rows)),

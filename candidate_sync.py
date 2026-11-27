@@ -14,6 +14,7 @@ from watchlist_sync import at, populated, cell, digest, DEALS_EXPECTED, DEALS_FO
 from execution_risk import assess
 from datetime import date
 from listing_photos import valid_photo, photo_url, PHOTO_HEADER
+from strategy_comparison import STRATEGY_HEADER, START_ROW, WIDTH, finance_row
 
 def same(a,b):
     if type(a) in (int,float) and type(b) in (int,float):
@@ -213,7 +214,46 @@ def plan_candidate_finance(plan,result,snapshot):
         plan["updates"].extend(cell("Financing Options",i,c,v,formula=c in {14,15,16,17,18}) for c,v in enumerate(f,1))
         expected.append({"row":i,"id":pid,"selection":selection,"cash":s["cash_invested"],"cf":s["net_monthly_cash_flow"],"coc":s["cash_on_cash"],"price":s["price"]})
     plan["expected_finance"]=expected
+    plan_strategy_rows(plan,result,snapshot)
     return plan
+
+def plan_strategy_rows(plan,result,snapshot):
+    """Opt-in full grid; keep legacy 2:200 rows and manual rows untouched.
+    No implicit schema migration or live write. Refuse partial/insufficient grids."""
+    grid=snapshot.get("strategy_grid")
+    if grid is None:
+        plan["strategy_plan_status"]="extended_finance_snapshot_required"
+        return
+    if len(grid)<START_ROW or tuple(grid[0][:23])!=FINANCE_HEADER or tuple(grid[0][23:])!=STRATEGY_HEADER or any(len(r)!=WIDTH for r in grid):
+        raise ValueError("Complete extended strategy grid required")
+    by_key={x["property_key"]:x for x in result.get("strategy_comparisons",[])}
+    free=[i for i in range(START_ROW,len(grid)+1) if not any(populated(v) for v in grid[i-1])]
+    expected=[]
+    for e in plan["expected_candidates"]:
+        if not e["modeled"]:continue
+        c=by_key.get(e["key"])
+        if c is None:continue
+        pid=e["id"]
+        # Current manual/owner-controlled comparison rows are never overwritten.
+        if any(at(r,1)==pid for r in grid[START_ROW-1:]):
+            plan.setdefault("strategy_retained",[]).append(pid)
+            continue
+        cases=c["strategies"]
+        if len(free)<len(cases):raise ValueError("Insufficient strategy rows; no partial write plan")
+        for x in cases:
+            i=free.pop(0)
+            values=finance_row(pid,next(k["address"] for k in result["candidate_ledger"] if k["key"]==e["key"]),x,x["id"]==c["pursuit_id"])
+            plan["updates"].extend(cell("Financing Options",i,j,v) for j,v in enumerate(values,1))
+            expected.append({"row":i,"values":values})
+    plan["expected_strategy_rows"]=expected
+    plan["strategy_plan_status"]="planned_shadow_only"
+
+def verify_strategy_readback(plan,grid):
+    for e in plan.get("expected_strategy_rows",[]):
+        row=grid[e["row"]-1]
+        if len(row)<WIDTH or not all(same(a,b) for a,b in zip(row[:WIDTH],e["values"])):
+            raise ValueError("Strategy row readback mismatch")
+    return True
 
 def verify_finance_readback(plan,finance):
     for e in plan.get("expected_finance",[]):
