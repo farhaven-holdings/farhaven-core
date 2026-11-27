@@ -14,6 +14,7 @@ from watchlist_sync import at, populated, cell, digest, DEALS_EXPECTED, DEALS_FO
 from execution_risk import assess
 from datetime import date
 from listing_photos import valid_photo, photo_url, PHOTO_HEADER
+from strategy_comparison import STRATEGY_HEADER, START_ROW, WIDTH, finance_row
 
 def same(a,b):
     if type(a) in (int,float) and type(b) in (int,float):
@@ -50,7 +51,7 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
           all(isinstance(at(deals[i-1],c),str) and at(deals[i-1],c).startswith("=") for c in DEALS_FORMULA_COLUMNS) and
           not any(populated(v) for c,v in enumerate(deals[i-1],1) if c not in DEALS_FORMULA_COLUMNS)]
     properties={property_key(r["property"]):r["property"] for r in result["rows"] if property_key(r["property"])}
-    updates=[]; expected=[]; retained=[]; unresolved=[]; refreshed=[]; expected_photos=[]
+    updates=[]; expected=[]; retained=[]; unresolved=[]; refreshed=[]; expected_photos=[]; strategy_refresh=[]
     photo_column_ready=at(deals[0],44)==PHOTO_HEADER
     finance=snapshot.get("finance_grid") or snapshot.get("financing_values") or []
     best_ids={str(at(r,16)) for r in snapshot["best"][1:] if populated(at(r,16))}
@@ -150,6 +151,7 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
             changes={c:v for c,v in d.items() if not same(at(old,c),v)}
             if not changes:
                 retained.append({"key":key,"id":pid,"row":i,"owner_status":owner,"reason":"already current"})
+                if modeled:strategy_refresh.append({"id":pid,"key":key,"row":i,"modeled":True})
                 continue
             d=changes
             refreshed.append({"key":key,"id":pid,"row":i,"owner_status":owner})
@@ -159,7 +161,7 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
                          "cf":base["net_monthly_cash_flow"] if modeled else None,
                          "coc":base["cash_on_cash"] if modeled else None})
     return {"ready":True,"updates":updates,"snapshot_hash":digest(snapshot),"expected_candidates":expected,
-            "retained_existing":retained,"refreshed_existing":refreshed,"unresolved":unresolved,"expected_photos":expected_photos,
+            "retained_existing":retained,"refreshed_existing":refreshed,"unresolved":unresolved,"expected_photos":expected_photos,"strategy_refresh":strategy_refresh,
             "note":"Candidate ingestion only. Apply and read back before preparing any independent Best publication plan."}
 
 def verify_candidate_readback(plan,deals_values):
@@ -213,7 +215,59 @@ def plan_candidate_finance(plan,result,snapshot):
         plan["updates"].extend(cell("Financing Options",i,c,v,formula=c in {14,15,16,17,18}) for c,v in enumerate(f,1))
         expected.append({"row":i,"id":pid,"selection":selection,"cash":s["cash_invested"],"cf":s["net_monthly_cash_flow"],"coc":s["cash_on_cash"],"price":s["price"]})
     plan["expected_finance"]=expected
+    plan_strategy_rows(plan,result,snapshot)
     return plan
+
+def plan_strategy_rows(plan,result,snapshot):
+    """Opt-in full grid; keep legacy 2:200 rows and manual rows untouched.
+    No implicit schema migration or live write. Refuse partial/insufficient grids."""
+    grid=snapshot.get("strategy_grid")
+    if grid is None:
+        plan["strategy_plan_status"]="extended_finance_snapshot_required"
+        return
+    if len(grid)<START_ROW or tuple(grid[0][:23])!=FINANCE_HEADER or tuple(grid[0][23:])!=STRATEGY_HEADER or any(len(r)!=WIDTH for r in grid):
+        raise ValueError("Complete extended strategy grid required")
+    by_key={x["property_key"]:x for x in result.get("strategy_comparisons",[])}
+    free=[i for i in range(START_ROW,len(grid)+1) if not any(populated(v) for v in grid[i-1])]
+    expected=[]
+    for e in plan["expected_candidates"]+plan.get("strategy_refresh",[]):
+        if not e["modeled"]:continue
+        c=by_key.get(e["key"])
+        if c is None:continue
+        pid=e["id"]
+        # Current manual/owner-controlled comparison rows are never overwritten.
+        existing=[(i,r) for i,r in enumerate(grid[START_ROW-1:],START_ROW) if at(r,1)==pid]
+        if any(at(r,20)!="CORE STRATEGY - PRELIMINARY" or at(r,21) not in {"ALTERNATIVE","HISTORICAL"} for _,r in existing):
+            plan.setdefault("strategy_retained",[]).append(pid)
+            continue
+        active=[(i,r) for i,r in existing if at(r,26) in {"PURSUE","COMPARE"}]
+        current={at(r,24):(i,r) for i,r in active}
+        if len(current)!=len(active):raise ValueError("Duplicate active strategy IDs")
+        cases=c["strategies"]
+        if len(free)<sum(x["id"] not in current for x in cases):raise ValueError("Insufficient strategy rows; no partial write plan")
+        wanted={x["id"] for x in cases}
+        for sid,(i,r) in current.items():
+            if sid not in wanted:
+                # Retain prior economics, but no stale active pursuit.
+                values=list(r);values[20]="HISTORICAL";values[25]="HISTORICAL"
+                for j in (21,26):plan["updates"].append(cell("Financing Options",i,j,values[j-1]))
+                expected.append({"row":i,"values":values})
+        for x in cases:
+            old=current.get(x["id"])
+            i=old[0] if old else free.pop(0)
+            values=finance_row(pid,next(k["address"] for k in result["candidate_ledger"] if k["key"]==e["key"]),x,x["id"]==c["pursuit_id"])
+            if old and all(same(a,b) for a,b in zip(old[1],values)):continue
+            plan["updates"].extend(cell("Financing Options",i,j,v) for j,v in enumerate(values,1))
+            expected.append({"row":i,"values":values})
+    plan["expected_strategy_rows"]=expected
+    plan["strategy_plan_status"]="planned_shadow_only"
+
+def verify_strategy_readback(plan,grid):
+    for e in plan.get("expected_strategy_rows",[]):
+        row=grid[e["row"]-1]
+        if len(row)<WIDTH or not all(same(a,b) for a,b in zip(row[:WIDTH],e["values"])):
+            raise ValueError("Strategy row readback mismatch")
+    return True
 
 def verify_finance_readback(plan,finance):
     for e in plan.get("expected_finance",[]):

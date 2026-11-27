@@ -16,7 +16,8 @@ from urllib.parse import quote, urlencode
 from discovery_queries import queries, request, accept_response
 from filter_deals import property_key
 from run import run
-from candidate_sync import plan_candidate_writes, verify_candidate_readback, plan_candidate_finance, verify_finance_readback
+from strategy_comparison import WIDTH, STRATEGY_HEADER
+from candidate_sync import plan_candidate_writes, verify_candidate_readback, plan_candidate_finance, verify_finance_readback,verify_strategy_readback
 from watchlist_plan import owner_snapshot
 from watchlist_sync import batch_requests, cell, at, populated, FINANCE_HEADER
 
@@ -103,7 +104,8 @@ def run_validator(result,scanned_at,out,validator,snapshot=None):
 
 def verify(plan,deals,finance):
     verify_candidate_readback(plan,deals)
-    return verify_finance_readback(plan,finance)
+    verify_finance_readback(plan,finance)
+    return verify_strategy_readback(plan,finance)
 
 class GoogleSheets:
     """Direct authorized API transport; never uses a ChatGPT tool or model."""
@@ -115,10 +117,27 @@ class GoogleSheets:
     @staticmethod
     def pad(rows,n,width):return [(list(r)+[None]*width)[:width] for r in rows]+[[None]*width for _ in range(max(0,n-len(rows)))]
     def snapshot(self):
-        return make_snapshot(self.pad(self.values('Deals!A1:BR400','FORMULA'),400,70),self.pad(self.values("'BEST OPPORTUNITIES'!A4:P150"),147,16),self.pad(self.values("'Financing Options'!A1:W200",'FORMULA'),200,23))
+        # Read only the legacy grid unless the explicit extension has been installed.
+        deals=self.pad(self.values('Deals!A1:BS400','FORMULA'),400,71)
+        best=self.pad(self.values("'BEST OPPORTUNITIES'!A4:P150"),147,16)
+        finance=self.pad(self.values("'Financing Options'!A1:W200",'FORMULA'),200,23)
+        sn=make_snapshot(deals,best,finance)
+        meta=http_json(self.base+'?'+urlencode({'fields':'sheets(properties(title,gridProperties(rowCount,columnCount))'}),self.token)
+        options=next((s["properties"]["gridProperties"] for s in meta.get("sheets",[]) if s["properties"]["title"]=="Financing Options"),None)
+        if options and options["columnCount"]>=WIDTH:
+            rows=options["rowCount"]
+            if rows>5000:raise ValueError("Strategy grid exceeds supported snapshot limit")
+            grid=self.pad(self.values("'Financing Options'!A1:AN"+str(rows),'FORMULA'),rows,WIDTH)
+            if tuple(grid[0][23:])==STRATEGY_HEADER:sn["strategy_grid"]=grid
+            elif any(v not in (None,"") for v in grid[0][23:]):raise ValueError("Unknown finance extension schema")
+        return sn
     def apply(self,requests):
         raise PermissionError('Master is in shadow acceptance mode; native live writes disabled')
-    def readback(self):return self.values('Deals!A1:BR400'),self.values("'Financing Options'!A1:W200")
+    def readback(self):
+        sn=self.snapshot()
+        rows=len(sn["strategy_grid"]) if "strategy_grid" in sn else 200
+        cols="AN" if "strategy_grid" in sn else "W"
+        return self.values('Deals!A1:BS400'),self.values("'Financing Options'!A1:"+cols+str(rows))
     def log(self,values):
         return self.apply([{'appendCells':{'sheetId':SHEETS['Scan Log'],'rows':[{'values':[{'userEnteredValue':{'numberValue':v} if type(v) in (int,float) else {'stringValue':str(v)}} for v in values]}],'fields':'userEnteredValue'}}])
 

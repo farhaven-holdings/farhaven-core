@@ -87,17 +87,85 @@ function photoUrl_(value) {
   if(!/\.(?:jpe?g|png|webp|avif)(?:[?#].*)?$/i.test(v))return '';
   return v;
 }
+
+// Optional extension: same Financing Options tab, legacy A:W200 unchanged.
+// The dashboard never selects a strategy by raw cash flow or edits underwriting.
+const STRATEGY_HEADERS=['Strategy ID','Strategy Type','Pursuit Selection','Cash Before Refi','Capital Remaining','Retained CoC','ARV','Exit Loan','Net Refi Proceeds','Upfront Cash Basis','Refi Fees','Bridge Payoff','Term Years','First-Year Return','Strategy Feasibility','Ask Basis','Analysis Date'];
+const STRATEGY_WIDTH=23+STRATEGY_HEADERS.length;
+function scenario_(x){
+  return {name:str_(x[2]),price:num_(x[3]),rehab:num_(x[4]),closing:num_(x[5]),rent:num_(x[6]),taxes:num_(x[7]),insurance:num_(x[8]),other:num_(x[9]),reserve:num_(x[10]),ltv:num_(x[11]),rate:num_(x[12]),loan:num_(x[13]),cash:num_(x[14]),debt:num_(x[15]),cf:num_(x[16]),coc:num_(x[17]),feasibility:str_(x[18]),confidence:str_(x[19]),selection:str_(x[20]),reason:str_(x[21]),evidence:str_(x[22])};
+}
+function strategy_(x){
+  const a=scenario_(x);
+  return {...a,strategyId:str_(x[23]),type:str_(x[24]),pursuit:str_(x[25]),beforeRefi:num_(x[26]),remaining:num_(x[27]),retainedCoc:num_(x[28]),arv:num_(x[29]),exitLoan:num_(x[30]),proceeds:num_(x[31]),basis:str_(x[32]),refiFees:num_(x[33]),payoff:num_(x[34]),term:num_(x[35]),firstYear:num_(x[36]),strategyFeasibility:str_(x[37]),askBasis:num_(x[38]),analysisDate:str_(x[39])};
+}
+function refi_(s){return s.type==='cash_to_refi'||s.type==='brrrr';}
+function validStrategy_(s){
+  const nn=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0, close=(a,b,t=.06)=>typeof a==='number'&&Number.isFinite(a)&&Math.abs(a-b)<=t;
+  if(!/^[a-f0-9]{64}$/.test(s.strategyId)||!['all_cash','purchase_financing','cash_to_refi','brrrr'].includes(s.type)||!['PURSUE','COMPARE','HISTORICAL'].includes(s.pursuit)||!['ALTERNATIVE','HISTORICAL'].includes(s.selection)||!['modeled','research'].includes(s.strategyFeasibility)||!s.name||!s.evidence||!s.basis||!/^\d{4}-\d{2}-\d{2}(?:$| )/.test(s.analysisDate))return false;
+  if((s.pursuit==='HISTORICAL')!==(s.selection==='HISTORICAL'))return false;
+  if(![s.price,s.askBasis,s.rehab,s.closing,s.rent,s.taxes,s.insurance,s.other,s.reserve,s.ltv,s.rate,s.loan,s.cash,s.debt,s.term].every(nn)||s.price<=0||s.askBasis<=0||s.price>s.askBasis||s.cash<=0||s.reserve>1||s.ltv>1||s.rate>=1||!Number.isInteger(s.term))return false;
+  const debtLoan=refi_(s)?s.exitLoan:s.loan;
+  if(!nn(debtLoan)||debtLoan>0&&s.term<=0)return false;
+  const monthlyRate=s.rate/12, debt=debtLoan?(monthlyRate?debtLoan*monthlyRate/(-Math.expm1(-s.term*12*Math.log1p(monthlyRate))):debtLoan/(s.term*12)):0;
+  if(!close(s.debt,debt)||!close(s.cf,s.rent-s.taxes/12-s.insurance/12-s.other-s.rent*s.reserve-s.debt)||!close(s.coc,s.cf*12/s.cash,.00003))return false;
+  if(refi_(s)){
+    if(![s.beforeRefi,s.arv,s.exitLoan,s.refiFees,s.payoff].every(nn)||s.arv<=0||s.exitLoan<=0||s.exitLoan>s.arv||s.payoff<s.loan||!close(s.beforeRefi,s.price+s.rehab+s.closing-s.loan)||!close(s.proceeds,s.exitLoan-s.payoff-s.refiFees)||!close(s.remaining,s.beforeRefi-s.proceeds)||!close(s.cash,s.price+s.rehab+s.closing-s.price*s.ltv+Math.max(0,-s.proceeds))||s.loan+.06<s.price*s.ltv||s.loan-s.price*s.ltv>s.rehab+.06||(s.type==='cash_to_refi'&&s.loan!==0)||(s.type==='brrrr'&&s.loan===0))return false;
+    return s.remaining>0?close(s.retainedCoc,s.cf*12/s.remaining,.00003):s.retainedCoc===null;
+  }
+  return (s.type==='all_cash'?s.loan===0:s.loan>0)&&close(s.loan,s.price*s.ltv)&&close(s.cash,s.price+s.rehab+s.closing-s.loan)&&close(s.remaining,s.cash)&&close(s.retainedCoc,s.coc,.00003);
+}
+function strategies_(c,id){
+  if(!c.strategyCache){
+    const sheet=sheet_(c.book,'Financing Options'),width=sheet.getLastColumn(),rows=Object.create(null);
+    c.strategyCache={rows:rows,error:''};
+    if(width>=STRATEGY_WIDTH){
+      const f=values_(sheet,STRATEGY_WIDTH);
+      if(STRATEGY_HEADERS.some((name,i)=>f[0][23+i]!==name)){
+        c.strategyCache.error='Strategy schema needs review'; 
+      }else{
+        for(let i=200;i<f.length;i++){
+          const x=f[i],pid=str_(x[0]);
+          if(!pid||!str_(x[23]))continue;
+          if(!rows[pid])rows[pid]=[];
+          rows[pid].push(strategy_(x));
+        }
+      }
+    }
+  }
+  const raw=c.strategyCache.rows[id]||[],ask=num_(c.dealMap[id].values[13]);
+  const invalid=raw.filter(s=>!validStrategy_(s));
+  const current=raw.filter(s=>validStrategy_(s)&&s.pursuit!=='HISTORICAL'&&s.askBasis===ask);
+  const history=raw.filter(s=>validStrategy_(s)&&(s.pursuit==='HISTORICAL'||s.askBasis!==ask));
+  const picks=current.filter(s=>s.pursuit==='PURSUE');
+  const duplicate=new Set(current.map(s=>s.strategyId)).size!==current.length;
+  const error=c.strategyCache.error||(invalid.length?'Invalid strategy values; review financing rows':duplicate||picks.length>1?'Conflicting pursuit selection':!current.length&&history.length?'Strategy inputs are historical; rerun comparison':'');
+  return {current:current,history:history,pursuit:!error&&picks.length===1?picks[0]:null,error:error};
+}
+
 function rowModel_(c,id) {
   const r=c.dealMap[id].values, pos=c.bestIds.indexOf(id);
   const decision=str_(r[49]), availability=str_(r[11]), owner=currentStatus_(c,id);
   const archived=CLOSED_PUBLIC.includes(availability.toLowerCase()) || ['Pass','Closed','Owned'].includes(owner) || /^pass\b/i.test(decision) || /^pass\b/i.test(str_(r[12]));
-  return {
+  const comparison=strategies_(c,id),chosen=archived?null:comparison.pursuit;
+  const d={
     id:id,address:str_(r[1]),city:str_(r[2]),zip:str_(r[4]),beds:num_(r[6]),baths:num_(r[7]),residents:num_(r[8]),
     operator:str_(r[10]||r[9]),availability:availability,stage:str_(r[12]),decision:decision,ownerStatus:owner,saved:favorite_(c,id),
     ask:num_(r[13]),target:num_(r[57]),rehab:num_(r[15]),cash:num_(r[51]),cf:num_(r[52]),coc:num_(r[53]),rent:num_(r[58]),
     funding:str_(r[48]),confidence:str_(r[38]),lastSeen:str_(r[39]),checked:str_(r[40]),next:str_(r[41]),url:str_(r[42]),
-    rank:pos<0?null:pos+1,archived:archived,gate:str_(r[65]),photo:photoUrl_(r[43])
+    rank:pos<0?null:pos+1,archived:archived,gate:str_(r[65]),photo:photoUrl_(r[43]),
+    strategyWarning:comparison.error
   };
+  if(chosen){
+    d.target=chosen.price;d.rehab=chosen.rehab;d.cash=chosen.cash;d.cf=chosen.cf;
+    d.coc=refi_(chosen)?chosen.retainedCoc:chosen.coc;d.rent=chosen.rent;
+    d.funding=chosen.feasibility;d.strategyName=chosen.name;d.strategyId=chosen.strategyId;
+    d.strategyStatus=chosen.strategyFeasibility;d.refi=refi_(chosen);d.cashRemaining=chosen.remaining;
+    d.upfrontCoc=chosen.coc;d.analysisDate=chosen.analysisDate;
+    // Keep the existing publication gate honest: a pursuit is not BUY READY.
+    d.gate='RESEARCH / NEEDS PROOF';
+  }
+  return d;
 }
 function dashboard_(c) {
   const deals=Object.keys(c.dealMap).map(function(id){return rowModel_(c,id);});
@@ -179,15 +247,14 @@ function getDealDetails(id) {
   requireOwner_();
   const c=context_(), entry=entry_(c,id),r=entry.values;
   const f=values_(sheet_(c.book,'Financing Options'),23);header_(f[0],SCHEMA.finance,'Financing Options');
-  const scenarios=f.slice(1).filter(function(x){return str_(x[0])===id;}).map(function(x){
-    return {name:str_(x[2]),price:num_(x[3]),rehab:num_(x[4]),closing:num_(x[5]),rent:num_(x[6]),taxes:num_(x[7]),insurance:num_(x[8]),other:num_(x[9]),reserve:num_(x[10]),ltv:num_(x[11]),rate:num_(x[12]),loan:num_(x[13]),cash:num_(x[14]),debt:num_(x[15]),cf:num_(x[16]),coc:num_(x[17]),feasibility:str_(x[18]),confidence:str_(x[19]),selection:str_(x[20]),reason:str_(x[21]),evidence:str_(x[22])};
-  });
+  const scenarios=f.slice(1,200).filter(function(x){return str_(x[0])===id;}).map(scenario_);
+  const comparison=strategies_(c,id);
   const order=function(s){return s.selection==='RECOMMENDED'?0:s.selection==='HISTORICAL'?2:1;};
   scenarios.sort(function(a,b){return order(a)-order(b);});
   return {deal:rowModel_(c,id),ownerNote:str_(c.deals.getRange(entry.row,70).getNote()),
     facts:{total:num_(r[32]),taxes:num_(r[21]),insurance:num_(r[22]),other:num_(r[23]),reserve:num_(r[24]),ltv:num_(r[25]),rate:num_(r[26]),loan:num_(r[27]),debt:num_(r[29]),gross:num_(r[17]),share:num_(r[18]),closing:num_(r[16])},
     evidence:{notes:str_(r[47]),why:str_(r[50]),alternative:str_(r[55]),killer:str_(r[56]),ask:str_(r[44]),rehab:str_(r[45]),rent:str_(r[46]),photoReview:str_(r[60]),rentEvidence:str_(r[61]),seller:str_(r[62]),rehabEvidence:str_(r[63]),funding:str_(r[64]),legal:str_(r[66])},
-    scenarios:scenarios};
+    scenarios:scenarios,comparison:comparison};
 }
 function entry_(c,id) {
   if(typeof id!=='string'||id.length===0||id.length>200||!Object.prototype.hasOwnProperty.call(c.dealMap,id))throw new Error('Property not found. Refresh the dashboard.');
@@ -375,7 +442,7 @@ dialog[open]{animation:drawer-in .18s ease-out}@keyframes drawer-in{from{transfo
 .next-move{background:#edf1e7;padding:15px 16px;border-radius:10px;margin-top:16px}.next-move p{font-size:13px}
 .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 16px;margin:8px 0 0}.facts div{border-bottom:1px solid #e5e7de;padding:7px 0;min-width:0}.facts dt{font-size:11px;color:var(--muted)}.facts dd{margin:3px 0 0;font-weight:650;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .evidence{margin:0}.evidence div{display:grid;grid-template-columns:135px 1fr;gap:12px;border-bottom:1px solid #e5e7de;padding:9px 0}.evidence dt{font-weight:650;font-size:12px}.evidence dd{margin:0;color:var(--muted);font-size:12px;overflow-wrap:anywhere;white-space:pre-wrap}
-.scenario-table{min-width:705px}.scenario-table td{font-size:12px;padding:10px}.scenario-table th{padding:10px}.scenario-name{font-weight:650;min-width:185px}.history{color:var(--muted)}.note-area textarea{width:100%;resize:vertical;min-height:105px;line-height:1.5;font-size:13px}.note-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px}.note-actions span{font-size:11px;color:var(--muted)}
+.strategy-title{font-weight:700;color:var(--pine-dark);margin-bottom:9px;font-size:15px}.selected-strategy{background:var(--soft)}.strategy-evidence summary,.strategy-history summary{cursor:pointer;color:var(--pine);font-size:11px;font-weight:650;margin:8px 0}.strategy-evidence .facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 9px}.strategy-evidence p{overflow-wrap:anywhere;white-space:normal}.strategy-history{margin-top:12px}.scenario-table{min-width:705px}.scenario-table td{font-size:12px;padding:10px}.scenario-table th{padding:10px}.scenario-name{font-weight:650;min-width:185px}.history{color:var(--muted)}.note-area textarea{width:100%;resize:vertical;min-height:105px;line-height:1.5;font-size:13px}.note-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px}.note-actions span{font-size:11px;color:var(--muted)}
 @media(min-width:1550px){.listing-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1180px){.hero{grid-template-columns:1fr;gap:16px}.metrics{max-width:none}.metric .v{font-size:28px}.listing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:minmax(180px,1.5fr) repeat(3,minmax(100px,1fr));}.filters .btn{justify-self:start}.map-workspace{grid-template-columns:minmax(300px,.95fr) minmax(0,1.05fr)}.map-item{grid-template-columns:72px minmax(0,1fr) 36px;gap:6px 8px}.map-item .table-photo-frame{width:72px;height:56px}.map-inline-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:730px){header{padding:0 14px}.mast{min-height:58px;gap:8px}.brand{font-size:20px;letter-spacing:.12em}.brand small{display:none}.mast-tools{gap:6px}.mast-tools .btn{padding:6px 9px;height:34px;min-height:34px;font-size:11px}.mast-tools .icon svg{width:14px;height:14px}.mast-tools .master-label{display:none}main{padding:18px 14px 24px}.hero{gap:12px;margin-bottom:14px}h1{font-size:38px}.intro{font-size:12px;margin-top:6px}.plan-panel{padding:12px 14px 10px}.plan-head{margin-bottom:10px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:13px}.metric{padding:0 12px}.metric:nth-child(3){border-left:0;padding-left:0}.metric .v{font-size:25px}.metric .v.long{font-size:20px}.metric .k{font-size:10px;margin-top:3px}.plan-note{margin-top:10px;padding-top:8px;font-size:10px}.tabs{gap:17px}.tab{padding:10px 0;font-size:12px;gap:5px}.tab .icon svg{width:15px;height:15px}.tab .count{font-size:10px}.filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0 0}.field.search{grid-column:1/-1}.filters .btn{width:100%}.results-line{margin:14px 0 11px;flex-wrap:wrap;gap:8px}.results-title h2{font-size:21px}.results-title span{font-size:10px}.results-tools{width:100%;justify-content:space-between}.sync{font-size:10px}.view-toggle button{padding:5px 9px;font-size:11px}.listing-grid{grid-template-columns:1fr;gap:13px}.photo-stage{height:clamp(165px,48vw,218px)}.listing-content{padding:13px 14px 12px}.map-workspace{display:flex;flex-direction:column-reverse;gap:12px}.map-panel{position:static;width:100%}.map-results{width:100%}.map-list{max-height:none}.map-item{grid-template-columns:72px minmax(0,1fr) 36px}.map-inline-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.map-pin{font-size:10px;padding:5px 7px}.map-caption{font-size:10px}dialog{border-radius:0}.detail-head,.detail-body{padding:17px 15px}.detail-head h2{font-size:26px}.detail-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.detail-stats>div:nth-child(3){border-left:0;padding-left:0}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.evidence div{grid-template-columns:1fr;gap:3px}.detail-media{height:180px}.note-actions{flex-wrap:wrap}}
@@ -387,12 +454,12 @@ dialog[open]{animation:drawer-in .18s ease-out}@keyframes drawer-in{from{transfo
 <header><div class="mast"><div class="brand">FARHAVEN <small>Detroit real estate investment desk</small></div><div class="mast-tools"><button class="btn" id="refresh" type="button" aria-label="Refresh"><span class="icon" data-glyph="refresh"></span><span class="refresh-label">Refresh</span></button><a id="masterLink" class="btn primary" target="_blank" rel="noopener noreferrer" href="https://docs.google.com/spreadsheets/d/1TWkwM9AneI_1ueeb6y4EbbbkWyQb9m6itDNV60c5Sjw/edit" aria-label="Open master sheet"><span class="icon" data-glyph="sheet"></span><span class="master-label">Master sheet</span><span class="icon" data-glyph="external"></span></a></div></div></header>
 <main id="main">
 <section class="hero" aria-label="Deal watchlist overview"><div><h1>Deal Watchlist</h1><p class="intro">Detroit-area investment opportunities · Estimated returns require verification.</p></div>
-<section class="plan-panel" aria-labelledby="planHeading"><div class="plan-head"><h2 id="planHeading">My deal plan</h2><button type="button" id="planSaved" class="plan-link">View saved <span class="icon" data-glyph="arrow"></span></button></div><div class="metrics" id="planMetrics" aria-live="polite" aria-atomic="true"><div class="metric metric-return"><div class="v" id="planCf">—</div><div class="k">Est. net / mo</div></div><div class="metric"><div class="v" id="planCash">—</div><div class="k">Total cash needed</div></div><div class="metric"><div class="v" id="planCount">—</div><div class="k">Saved deals</div></div><div class="metric metric-return"><div class="v" id="planCoc">—</div><div class="k">Blended est. CoC</div></div></div><p id="planNote" class="plan-note" aria-live="polite">Loading your saved deals…</p></section></section>
+<section class="plan-panel" aria-labelledby="planHeading"><div class="plan-head"><h2 id="planHeading">My deal plan</h2><button type="button" id="planSaved" class="plan-link">View saved <span class="icon" data-glyph="arrow"></span></button></div><div class="metrics" id="planMetrics" aria-live="polite" aria-atomic="true"><div class="metric metric-return"><div class="v" id="planCf">—</div><div class="k">Est. net / mo</div></div><div class="metric"><div class="v" id="planCash">—</div><div class="k">Total cash needed</div></div><div class="metric"><div class="v" id="planCount">—</div><div class="k">Saved deals</div></div><div class="metric metric-return"><div class="v" id="planCoc">—</div><div class="k">Blended CoC · upfront</div></div></div><p id="planNote" class="plan-note" aria-live="polite">Loading your saved deals…</p></section></section>
 <nav class="tabs" aria-label="Deal views" id="tabs"><button class="tab" data-tab="best" aria-pressed="true"><span class="icon" data-glyph="bars"></span>Best <span class="count" id="nBest"></span></button><button class="tab" data-tab="pipeline" aria-pressed="false"><span class="icon" data-glyph="layers"></span>Pipeline <span class="count" id="nPipeline"></span></button><button class="tab" data-tab="saved" aria-pressed="false"><span class="icon" data-glyph="heart"></span>Saved <span class="count" id="nSaved"></span></button><button class="tab" data-tab="archive" aria-pressed="false"><span class="icon" data-glyph="archive"></span>Archive <span class="count" id="nArchive"></span></button></nav>
 <div class="filters"><div class="field search"><label for="search">Find a property</label><div class="search-wrap"><span class="icon" data-glyph="search"></span><input id="search" type="search" placeholder="Address, city or ZIP"></div></div><div class="field"><label for="city">Market</label><select id="city"><option value="">All markets</option></select></div><div class="field"><label for="rehab">Max rehab</label><select id="rehab"><option value="">Any</option><option value="0">No rehab</option><option value="5000">$5,000</option><option value="10000">$10,000</option><option value="20000">$20,000</option></select></div><div class="field"><label for="cash">Max cash</label><select id="cash"><option value="">Any</option><option value="40000">$40,000</option><option value="60000">$60,000</option><option value="100000">$100,000</option></select></div><div class="field"><label for="minCf">Min net / mo</label><select id="minCf"><option value="">Any</option><option value="1000">$1,000+</option><option value="1500">$1,500+</option><option value="2000">$2,000+</option></select></div><div class="field"><label for="sort">Sort</label><select id="sort"><option value="rank">Scout order</option><option value="cf">Net cash flow</option><option value="coc">Cash-on-cash</option><option value="rehab">Lowest rehab</option><option value="cash">Lowest cash</option><option value="ask">Lowest price</option></select></div><button class="btn small" id="clearFilters">Reset</button></div>
 <div class="results-line"><div class="results-title"><h2 id="sectionTitle">Best opportunities</h2><span id="resultCount" aria-live="polite">Loading…</span></div><div class="results-tools"><span class="sync" id="lastRefresh" aria-live="polite">Connecting…</span><div class="view-toggle" id="viewToggle" aria-label="Display mode"><button type="button" data-view="cards" aria-pressed="true"><span class="icon" data-glyph="cards"></span>Cards</button><button type="button" data-view="table" aria-pressed="false"><span class="icon" data-glyph="table"></span>Table</button><button type="button" data-view="map" aria-pressed="false"><span class="icon" data-glyph="pin"></span>Map</button></div></div></div>
 <section id="dealCards" class="listing-grid" aria-label="Properties"></section>
-<div class="table-frame" id="tableView" tabindex="0" aria-label="Scrollable deal comparison" hidden><table aria-describedby="resultCount"><thead><tr><th class="rank" scope="col">#</th><th scope="col">Property</th><th scope="col" class="num">Ask / target</th><th scope="col" class="num">Rehab</th><th scope="col" class="num">Cash needed</th><th scope="col" class="num">Est. net / mo</th><th scope="col" class="num">Est. CoC</th><th scope="col">Scout verdict</th><th scope="col">My status</th></tr></thead><tbody id="dealRows"></tbody></table></div>
+<div class="table-frame" id="tableView" tabindex="0" aria-label="Scrollable deal comparison" hidden><table aria-describedby="resultCount"><thead><tr><th class="rank" scope="col">#</th><th scope="col">Property</th><th scope="col" class="num">Ask / target</th><th scope="col" class="num">Rehab</th><th scope="col" class="num">Cash upfront</th><th scope="col" class="num">Est. net / mo</th><th scope="col" class="num">Est. CoC</th><th scope="col">Scout verdict</th><th scope="col">My status</th></tr></thead><tbody id="dealRows"></tbody></table></div>
 <section class="map-workspace" id="mapView" aria-label="Property map and results" hidden><div class="map-results"><div class="map-results-head"><strong>Properties</strong><span id="mapCount" aria-live="polite"></span></div><div class="map-list" id="mapList"></div></div><div class="map-panel"><div class="map-panel-head"><strong>Detroit area</strong><button type="button" id="mapFit" class="btn small">Fit results</button></div><div id="mapCanvas" class="map-canvas" tabindex="0" aria-label="Map; use arrow keys to pan and plus/minus to zoom"><img id="mapImage" class="map-image" alt="Google map of Detroit-area properties" hidden draggable="false"><div id="mapPins" class="map-pins"></div><div id="mapOverlay" class="map-overlay" role="status">Loading map…</div><div class="map-controls"><button id="mapZoomIn" type="button" aria-label="Zoom in">+</button><button id="mapZoomOut" type="button" aria-label="Zoom out">−</button></div></div><div class="map-caption"><strong id="mapStatus" role="status">Select Map to match property locations.</strong><p>Locations are address matches, not listing-status verification. Cash flow labels are estimates.</p><div class="map-legend"><span><i></i>Reported active</span><span><i class="uncertain"></i>Status uncertain</span><span><i class="archived"></i>Archive</span></div><button class="btn small" id="mapRetry" type="button" hidden>Retry map</button></div></div></section>
 <div class="empty" id="empty"><strong>Loading watchlist</strong></div>
 <details class="foot"><summary>Scan activity & evidence</summary><p id="logDate">—</p><div id="logResult" class="log-result">—</div><p id="logGaps"></p><p>Returns are estimates. Sheet refresh is not a new listing-status check.</p></details>
@@ -431,7 +498,14 @@ function summarizeSavedPlan(deals){
  };
  const cf=total('cf',validCf),cash=total('cash',validCash);
  const coc=cf!==null&&cash!==null&&cash>0?cf*12/cash:null;
- return {count:selected.length,archived,missing,cf,cash,coc:Number.isFinite(coc)?coc:null};
+ const summary={count:selected.length,archived,missing,cf,cash,coc:Number.isFinite(coc)?coc:null};
+ if(selected.some(d=>d.refi)){
+  const valid=d=>d.refi?typeof d.cashRemaining==='number'&&Number.isFinite(d.cashRemaining):validCash(d);
+  const remaining=selected.every(valid)?selected.reduce((sum,d)=>sum+(d.refi?Math.max(0,d.cashRemaining):d.cash),0):null;
+  summary.remaining=Number.isFinite(remaining)?remaining:null;
+  summary.retainedCoc=cf!==null&&summary.remaining!==null&&summary.remaining>0?cf*12/summary.remaining:null;
+ }
+ return summary;
 }
 function renderPlan(deals){
  const p=summarizeSavedPlan(deals);
@@ -443,6 +517,7 @@ function renderPlan(deals){
  let note=p.count?'Projected if all selected deals close and stabilize.':'Heart properties to build your deal plan.';
  if(p.missing)note+=' '+p.missing+' '+(p.missing===1?'deal needs':'deals need')+' estimates; incomplete totals hidden.';
  if(p.archived)note+=' '+p.archived+' archived '+(p.archived===1?'favorite':'favorites')+' excluded.';
+ if(Object.hasOwn(p,'remaining'))note+=' After refi: '+money(p.remaining)+' capital retained · '+(p.remaining===0?'full recovery':pct(p.retainedCoc)+' blended retained CoC')+'. No excess proceeds counted toward another deal.';
  $('planNote').textContent=note;
 }
 function call(method,...args){return new Promise((resolve,reject)=>{if(!window.google||!google.script||!google.script.run){reject(new Error('Open the deployed Google Apps Script web app to connect to your spreadsheet.'));return;}const r=google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e&&e.message?e.message:String(e))));if(typeof r[method]!=='function'){reject(new Error('Dashboard connection is out of date. Reload the page and retry.'));return;}r[method](...args);});}
@@ -528,14 +603,17 @@ function conciseDecision(d){
 function availabilityText(d){const value=(d.availability||'').trim();return !value||/^(unverified|unknown)$/i.test(value)?'Unverified':value==='Active'&&!d.checked?'Reported active':value;}
 function availabilityClass(d){return (d.availability||'').toLowerCase()==='active'?' active':/unverified|unknown|reported/i.test(availabilityText(d))?' uncertain':'';}
 function availabilityTitle(d){return 'Listing status: '+availabilityText(d)+(d.checked?' · Last status check: '+d.checked:' · Status check not recorded');}
+function cocLabel(d){return d.refi?'Post-refi CoC':'Est. CoC';}
+function cocDisplay(d){return d.refi&&typeof d.cashRemaining==='number'&&d.cashRemaining<=0?'Recovered':pct(d.coc);}
+function fundingLine(d){if(/^pass\b/i.test(d.decision||''))return conciseDecision(d);return d.strategyWarning?'Strategy review needed':d.strategyName?(d.strategyStatus==='research'?'Investigate: ':'Pursue: ')+d.strategyName:d.funding||conciseDecision(d);}
 function makeCard(d){
  const card=el('article','listing');card.append(makePhoto(d));const content=el('div','listing-content');
  const priceBlock=el('div','price-block'),price=el('div','price-line'),availability=el('div','listing-status'+availabilityClass(d),availabilityText(d));availability.title=availabilityTitle(d);price.append(el('div','ask-price',money(d.ask)),availability);priceBlock.append(price);
- const target=el('div','target-line',d.target!==null&&d.target!==undefined&&d.target!==d.ask?'Target '+money(d.target):'');priceBlock.append(target);content.append(priceBlock);
+ const target=el('div','target-line',[d.target!==null&&d.target!==undefined&&d.target!==d.ask?'Target '+money(d.target):'',d.refi?'After refi: '+money(Math.max(0,d.cashRemaining))+' retained':''].filter(Boolean).join(' · '));target.title=target.textContent;priceBlock.append(target);content.append(priceBlock);
  const address=el('div','listing-address'),btn=el('button','address',d.address);btn.type='button';btn.title=d.address;btn.addEventListener('click',()=>openDetails(d.id));const meta=el('div','listing-meta',[d.city+(d.zip?' '+d.zip:''),n(d.beds)+' bd',n(d.baths)+' ba'].join(' · '));meta.title=meta.textContent;address.append(btn,meta);content.append(address);
- const returns=el('div','returns');returns.append(stat('Est. net / mo',money(d.cf),d.cf!==null&&d.cf<0),stat('Est. CoC',pct(d.coc),d.coc!==null&&d.coc<0));content.append(returns);
- const costs=el('div','cost-row');costs.append(stat('Cash needed',money(d.cash)),stat('Rehab',money(d.rehab)));content.append(costs);
- const verdict=el('div','card-verdict'+(/^pass\b/i.test(d.decision||'')?' blocked':''),conciseDecision(d));verdict.title=d.confidence||'';content.append(verdict);
+ const returns=el('div','returns');returns.append(stat('Est. net / mo',money(d.cf),d.cf!==null&&d.cf<0),stat(cocLabel(d),cocDisplay(d),d.coc!==null&&d.coc<0));content.append(returns);
+ const costs=el('div','cost-row');costs.append(stat('Cash upfront',money(d.cash)),stat('Rehab',money(d.rehab)));content.append(costs);
+ const verdict=el('div','card-verdict'+(/^pass\b/i.test(d.decision||'')?' blocked':''),fundingLine(d));verdict.title=[fundingLine(d),d.confidence,d.refi?'Capital remaining after refi: '+money(Math.max(0,d.cashRemaining)):null].filter(Boolean).join(' · ');content.append(verdict);
  const actions=el('div','card-actions'),details=el('button','btn primary','Details');details.type='button';details.append(glyph('arrow'));details.lastChild.style.width='15px';details.lastChild.style.height='15px';details.setAttribute('aria-label','Details for '+d.address);details.addEventListener('click',()=>openDetails(d.id));actions.append(statusSelect(d),details);content.append(actions);card.append(content);return card;
 }
 function tableThumbnail(d){
@@ -559,8 +637,10 @@ function renderRows(){
  else if(!mapView)rows.forEach(d=>{
   const tr=el('tr');tr.append(el('td','rank',d.rank??'—'));
   const addr=el('td','address-cell'),btn=el('button','address',d.address);btn.type='button';btn.title=d.address;btn.addEventListener('click',()=>openDetails(d.id));const title=el('div','table-title'),meta=el('div','secondary',d.city+' · '+n(d.beds)+' bd / '+n(d.baths)+' ba'),availability=el('div','secondary',availabilityText(d));meta.title=meta.textContent;availability.title=availabilityTitle(d);title.append(btn,meta,availability);const wrap=el('div','table-address');wrap.append(tableThumbnail(d),title,makeHeart(d,true));addr.append(wrap);tr.append(addr);
-  const price=el('td','num',money(d.ask));if(d.target!==null&&d.target!==d.ask)price.append(el('div','secondary','Target '+money(d.target)));tr.append(price,el('td','num',money(d.rehab)),el('td','num',money(d.cash)),el('td','num cashflow'+(d.cf!==null&&d.cf<0?' negative':''),money(d.cf)),el('td','num',pct(d.coc)));
-  const decision=el('td','verdict',d.decision||'Needs review');if(d.checked)decision.append(el('div','secondary','Checked '+d.checked));tr.append(decision);
+  const price=el('td','num',money(d.ask));if(d.target!==null&&d.target!==d.ask)price.append(el('div','secondary','Target '+money(d.target)));const capital=el('td','num',money(d.cash)),returnCell=el('td','num',cocDisplay(d));
+  if(d.refi){capital.append(el('div','secondary','Retained '+money(Math.max(0,d.cashRemaining))));returnCell.append(el('div','secondary','Post-refi'));}
+  tr.append(price,el('td','num',money(d.rehab)),capital,el('td','num cashflow'+(d.cf!==null&&d.cf<0?' negative':''),money(d.cf)),returnCell);
+  const decision=el('td','verdict',fundingLine(d)||'Needs review');if(d.checked)decision.append(el('div','secondary','Checked '+d.checked));tr.append(decision);
   const own=el('td');own.append(statusSelect(d));tr.append(own);tbody.append(tr);
  });
  const empty=$('empty');empty.hidden=rows.length>0;if(!rows.length)empty.replaceChildren(el('strong','','No matching properties'),el('div','','Reset filters or switch views.'));
@@ -595,8 +675,8 @@ function mapList(){
   const thumb=tableThumbnail(d),title=el('div','table-title'),address=el('button','address',d.address);
   address.type='button';address.title=d.address;address.setAttribute('aria-label','Show '+d.address+' on map');address.setAttribute('aria-pressed',String(m.selected===d.id));address.addEventListener('click',()=>selectMapDeal(d.id,false));
   const meta=el('div','secondary',[d.city,n(d.beds)+' bd',n(d.baths)+' ba'].join(' · '));meta.title=meta.textContent;
-  const availability=el('div','secondary',availabilityText(d));availability.title=availabilityTitle(d);title.append(address,meta,availability);item.append(thumb,title,makeHeart(d,true));
-  const stats=el('div','map-inline-stats');[['Ask',money(d.ask)],['Est. net / mo',money(d.cf)],['Est. CoC',pct(d.coc)],['Cash',money(d.cash)],['Rehab',money(d.rehab)]].forEach(([label,val],i)=>{if(i===0)return;const cell=el('div');cell.append(el('small','',label),el('strong',i===1||i===2?'key':'',val));stats.append(cell);});
+  const availability=el('div','secondary',availabilityText(d));availability.title=availabilityTitle(d);title.append(address,meta,availability);if(d.strategyName)title.append(el('div','secondary',fundingLine(d)));item.append(thumb,title,makeHeart(d,true));
+  const stats=el('div','map-inline-stats');[['Ask',money(d.ask)],['Est. net / mo',money(d.cf)],[cocLabel(d),cocDisplay(d)],['Upfront cash',money(d.cash)],['Rehab',money(d.rehab)]].forEach(([label,val],i)=>{if(i===0)return;const cell=el('div');cell.append(el('small','',label),el('strong',i===1||i===2?'key':'',val));stats.append(cell);});
   const controls=el('div','map-item-actions'),caption=el('span','location-status',money(d.ask)+' · '+d.ownerStatus+' · '+(validPoint(pointFor(d))?'Location matched':knownLocation(d)?'Unmapped':'Location pending'));
   const details=el('button','btn small','Details');details.type='button';details.setAttribute('aria-label','Details for '+d.address);details.addEventListener('click',()=>openDetails(d.id));controls.append(caption,details);item.append(stats,controls);container.append(item);
  }
@@ -698,16 +778,61 @@ async function openDetails(id){
  if(state.busy)return;state.detailId=id;state.noteDraft=null;const seq=++state.detailSeq,d=getDeal(id);$('detailTitle').textContent=d?d.address:'Deal details';$('detailKicker').textContent='Property review';$('detailBody').replaceChildren(el('p','secondary','Loading underwriting…'));if(!$('details').open)$('details').showModal();
  try{const data=await call('getDealDetails',id);if(seq!==state.detailSeq||!$('details').open)return;renderDetails(data);}catch(e){if(seq===state.detailSeq)$('detailBody').replaceChildren(el('p','',e.message));}
 }
+
+function strategyTable(rows,extended,selectedId){
+ const wrap=el('div','table-frame'),t=el('table','scenario-table'),head=el('thead'),hr=el('tr');
+ const labels=extended?['Strategy','Upfront','Retained','Net / mo','CoC','First year','Selection']:['Scenario','Price','Rehab','Cash','Net / mo','CoC','Selection'];
+ labels.forEach((k,i)=>{const th=el('th',i>0&&i<6?'num':'',k);th.scope='col';hr.append(th);});head.append(hr);const tb=el('tbody');
+ rows.forEach(x=>{
+  const chosen=extended&&x.strategyId===selectedId;
+  const tr=el('tr',chosen?'selected-strategy':(x.selection==='HISTORICAL'||x.pursuit==='HISTORICAL')?'history':'');
+  const title=el('td','scenario-name',x.name||'Scenario');
+  if(extended)title.append(el('div','secondary',money(x.price)+' price · '+money(x.rehab)+' rehab'));
+  if(x.reason)title.append(el('div','secondary',x.reason));
+  if(extended){
+   const disclosure=el('details','strategy-evidence'),summary=el('summary','','Inputs & evidence');disclosure.append(summary);
+   const facts=[['Owner rent',money(x.rent)],['Taxes / yr',money(x.taxes)],['Insurance / yr',money(x.insurance)],['Other / mo',money(x.other)],['Reserve',pct(x.reserve)],['Closing + hold',money(x.closing)],['Acquisition loan',money(x.loan)],['Debt / mo',money(x.debt)],['Rate / term',pct(x.rate)+' / '+n(x.term)+' yr'],['Upfront CoC',pct(x.coc)],['Analyzed',x.analysisDate]];
+   if(x.type==='brrrr'||x.type==='cash_to_refi')facts.push(['ARV',money(x.arv)],['Exit loan',money(x.exitLoan)],['Bridge payoff',money(x.payoff)],['Refi fees',money(x.refiFees)],['Cash before refi',money(x.beforeRefi)],['Net refi proceeds',money(x.proceeds)],['Excess recovery',money(Math.max(0,-x.remaining))]);
+   disclosure.append(factGroup(facts),el('p','secondary',text(x.basis)),el('p','secondary',text(x.evidence)));title.append(disclosure);
+   const retained=x.remaining>0?money(x.remaining):'$0',isRefi=x.type==='brrrr'||x.type==='cash_to_refi';
+   const ret=isRefi&&x.remaining<=0?'Full recovery':pct(isRefi?x.retainedCoc:x.coc);
+   tr.append(title,el('td','num',money(x.cash)),el('td','num',retained),el('td','num',money(x.cf)),el('td','num',ret),el('td','num',pct(x.firstYear)),el('td','',chosen?(x.strategyFeasibility==='research'?'Investigate':'Pursue'):x.pursuit==='HISTORICAL'?'Historical':x.strategyFeasibility==='research'?'Conditional':'Compare'));
+  }else tr.append(title,el('td','num',money(x.price)),el('td','num',money(x.rehab)),el('td','num',money(x.cash)),el('td','num',money(x.cf)),el('td','num',pct(x.coc)),el('td','',text(x.selection)));
+  tb.append(tr);
+ });t.append(head,tb);wrap.append(t);return wrap;
+}
+function renderStrategySection(data){
+ const sc=section('Investment strategies'),comparison=data.comparison;
+ if(comparison?.error)sc.append(el('p','secondary',comparison.error+'. The current card uses legacy purchase estimates.'));
+ if(comparison?.current?.length){
+  sc.append(el('p','secondary','Pursuit is a research recommendation, not financing approval. Refi returns use retained capital; upfront cash remains the conservative liquidity requirement.'),strategyTable(comparison.current,true,data.deal.strategyId));
+  if(!comparison.current.some(x=>x.type==='brrrr'||x.type==='cash_to_refi'))sc.append(el('p','secondary','Refinance not modeled: supply supported acquisition, ARV and exit terms.'));
+  sc.append(el('p','secondary','Seller financing, subject-to or partnerships require actual terms and a compatible financial model.'));
+  if(comparison.history?.length||data.scenarios.length){
+   const previous=el('details','strategy-history');previous.append(el('summary','','Previous and legacy financing cases'));
+   if(data.scenarios.length)previous.append(strategyTable(data.scenarios,false,null));
+   if(comparison.history?.length)previous.append(strategyTable(comparison.history,true,null));
+   sc.append(previous);
+  }
+ }else{
+  if(data.scenarios.length)sc.append(strategyTable(data.scenarios,false,null));
+  else sc.append(el('p','secondary','No stored financing scenario yet.'));
+  if(comparison?.history?.length)sc.append(el('p','secondary','Historical strategy comparisons'),strategyTable(comparison.history,true,null));
+ }
+ return sc;
+}
+
 function renderDetails(data){
  const d=data.deal,f=data.facts,body=$('detailBody');body.replaceChildren();$('detailTitle').textContent=d.address;$('detailKicker').textContent=[d.city,d.zip,d.rank?'Scout rank '+d.rank:'Property review'].filter(Boolean).join(' / ');
  const actions=el('div','detail-actions'),lab=el('label','','My status');const s=statusSelect(d);s.id='detailStatus';lab.htmlFor=s.id;actions.append(lab,s,makeHeart(d,true));const url=safeUrl(d.url);if(url){const a=el('a','btn small','Open listing ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';actions.append(a);}body.append(actions);
  const media=el('div','detail-media'),fallback=el('div','photo-fallback');fallback.append(glyph('house'),el('span','','Photo unavailable'));media.append(fallback);const primaryPhoto=imageSource(d);if(primaryPhoto){const img=el('img','detail-photo');img.alt='Listing photo of '+d.address;img.referrerPolicy='no-referrer';fallback.hidden=true;img.addEventListener('error',()=>{img.remove();fallback.hidden=false;},{once:true});img.src=primaryPhoto;media.append(img);}body.append(media);
- const stats=el('div','detail-stats');[['Est. net / month',money(d.cf)],['Est. cash-on-cash',pct(d.coc)],['Cash needed',money(d.cash)],['Rehab',money(d.rehab)]].forEach(([k,v])=>{const x=el('div');x.append(el('div','k',k),el('div','v',v));stats.append(x);});body.append(stats);
+ if(d.strategyName)body.append(el('p','strategy-title',fundingLine(d)));
+ const stats=el('div','detail-stats');[['Est. net / month',money(d.cf)],[cocLabel(d),cocDisplay(d)],['Cash upfront',money(d.cash)],['Rehab',money(d.rehab)]].forEach(([k,v])=>{const x=el('div');x.append(el('div','k',k),el('div','v',v));stats.append(x);});body.append(stats);
+ if(d.refi)body.append(el('p','secondary','Capital remaining after refi: '+money(Math.max(0,d.cashRemaining))+' · Upfront CoC: '+pct(d.upfrontCoc)+(d.cashRemaining<0?' · Excess recovery: '+money(-d.cashRemaining):'')));
  body.append(el('p','verdict',text(d.confidence)),el('p','secondary','Availability: '+text(d.availability)+' · Last status check: '+text(d.checked)+' · Buy-ready gate: '+text(d.gate)));
  const next=el('div','next-move');next.append(el('h3','','Next move'),el('p','',text(d.next)));body.append(next);
+ body.append(renderStrategySection(data));
  const facts=section('Underwriting inputs');facts.append(el('p','secondary','Base purchase inputs below; selected financing scenarios may differ.'),factGroup([['Asking',money(d.ask)],['Recommended price',money(d.target)],['Bedrooms / baths',n(d.beds)+' / '+n(d.baths)],['Paying residents',n(d.residents)],['Owner rent (recommended)',money(d.rent)],['Gross / resident',money(f.gross)],['Owner share',pct(f.share)],['Closing + hold',money(f.closing)],['Total project cost',money(f.total)],['Taxes / year',money(f.taxes)],['Insurance / year',money(f.insurance)],['Other owner costs / mo',money(f.other)],['Reserve',pct(f.reserve)],['Purchase LTV',pct(f.ltv)],['Interest rate',pct(f.rate)],['Loan',money(f.loan)],['Debt / month',money(f.debt)],['Funding',text(d.funding)]]));body.append(facts);
- const sc=section('Financing scenarios');
- if(data.scenarios.length){const wrap=el('div','table-frame'),t=el('table','scenario-table'),head=el('thead'),hr=el('tr');['Scenario','Price','Rehab','Cash','Net / mo','CoC','Selection'].forEach((k,i)=>{const th=el('th',i>0&&i<6?'num':'',k);th.scope='col';hr.append(th);});head.append(hr);const tb=el('tbody');data.scenarios.forEach(x=>{const tr=el('tr',x.selection==='HISTORICAL'?'history':'');const title=el('td','scenario-name',x.name||'Scenario');if(x.reason)title.append(el('div','secondary',x.reason));tr.append(title,el('td','num',money(x.price)),el('td','num',money(x.rehab)),el('td','num',money(x.cash)),el('td','num',money(x.cf)),el('td','num',pct(x.coc)),el('td','',text(x.selection)));tb.append(tr);});t.append(head,tb);wrap.append(t);sc.append(wrap);}else sc.append(el('p','secondary','No stored financing scenario yet.'));body.append(sc);
  const ev=section('Evidence & open risks'),dl=el('dl','evidence'),labels={notes:'Scout notes',why:'Funding rationale',alternative:'Alternative',killer:'Deal killer',ask:'Ask evidence',rehab:'Rehab source',rent:'Rent source',photoReview:'Photo review',rentEvidence:'Rent evidence',seller:'Seller terms',rehabEvidence:'Rehab evidence',funding:'Funding evidence',legal:'Legal capacity'};Object.entries(data.evidence).forEach(([key,val])=>{if(val){const row=el('div');row.append(el('dt','',labels[key]||key),el('dd','',val));dl.append(row);}});if(dl.children.length)ev.append(dl);else ev.append(el('p','secondary','Evidence not yet recorded.'));body.append(ev);
  const notes=section('My note');notes.classList.add('note-area');const ta=el('textarea');ta.id='ownerNote';ta.setAttribute('aria-label','My note for '+d.address);ta.maxLength=4000;ta.placeholder='Questions to ask, an offer to consider, or your own assessment.';ta.value=data.ownerNote||'';state.noteDraft={id:d.id,original:ta.value,element:ta};const nr=el('div','note-actions'),help=el('span','',"Saved in the sheet's owner-status cell note; visible to people with sheet access."),save=el('button','btn primary note-save','Save note');save.type='button';save.disabled=state.busy;save.addEventListener('click',async()=>{if(state.busy)return;busy(true);try{const res=await call('saveDealNote',d.id,state.noteDraft.original,ta.value);state.noteDraft.original=res.note;notify('Note saved.');}catch(e){notify(e.message,true);}finally{busy(false);}});nr.append(help,save);notes.append(ta,nr);body.append(notes);
 }

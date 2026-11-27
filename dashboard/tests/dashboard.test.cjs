@@ -4,7 +4,7 @@ function fake(){
  const cells={Deals:Array.from({length:10},()=>Array(71).fill('')),'BEST OPPORTUNITIES':Array.from({length:150},()=>Array(16).fill('')),'Financing Options':[Array(23).fill(''),Array(23).fill('')],'Scan Log':[Array(12).fill(''),Array(12).fill('')]};
  const notes=new Map(),writes=[];let email='nikhil@farhavenholdings.com',effective=email;
  const range=(tab,row,col,height=1,width=1)=>({getValues(){return Array.from({length:height},(_,i)=>Array.from({length:width},(_,j)=>cells[tab][row-1+i]?.[col-1+j]??''));},getValue(){return this.getValues()[0][0];},getFormula(){const v=this.getValue();return typeof v==='string'&&v.startsWith('=')?v:'';},setValue(v){cells[tab][row-1][col-1]=v;writes.push([tab,row,col,v]);},getNote(){return notes.get(tab+':'+row+':'+col)||'';},setNote(v){notes.set(tab+':'+row+':'+col,v);writes.push([tab,row,col,'note']);}});
- const c=vm.createContext({Session:{getActiveUser:()=>({getEmail:()=>email}),getEffectiveUser:()=>({getEmail:()=>effective})},SpreadsheetApp:{openById:id=>({getSheetByName:tab=>cells[tab]?{getLastRow:()=>cells[tab].length,getRange:(...args)=>args[0]==='A2'?range(tab,2,1):range(tab,...args)}:null}),flush:()=>{}},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},Utilities:{formatDate:()=> 'Nov 26, 10:00 AM'},HtmlService:{createHtmlOutput:html=>({html,setTitle(){return this},addMetaTag(){return this}})}});
+ const c=vm.createContext({Session:{getActiveUser:()=>({getEmail:()=>email}),getEffectiveUser:()=>({getEmail:()=>effective})},SpreadsheetApp:{openById:id=>({getSheetByName:tab=>cells[tab]?{getLastRow:()=>cells[tab].length,getLastColumn:()=>Math.max(...cells[tab].map(r=>r.length)),getRange:(...args)=>args[0]==='A2'?range(tab,2,1):range(tab,...args)}:null}),flush:()=>{}},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},Utilities:{formatDate:()=> 'Nov 26, 10:00 AM'},HtmlService:{createHtmlOutput:html=>({html,setTitle(){return this},addMetaTag(){return this}})}});
  vm.runInContext(source,c);const schema=vm.runInContext('SCHEMA',c);
  for(const [name,header,row] of [['Deals',schema.deals,0],['BEST OPPORTUNITIES',schema.best,3],['Financing Options',schema.finance,0],['Scan Log',schema.log,0]])for(const [i,value] of Object.entries(header))cells[name][row][i]=value;
  const put=(row,id,address,status='New',decision='REVIEW')=>{const a=cells.Deals[row-1];a[0]=id;a[1]=address;a[2]='Taylor';a[6]=4;a[7]=2;a[11]='Unverified';a[13]=120000;a[15]=0;a[38]='Historical estimate';a[49]=decision;a[51]=30000;a[52]=1500;a[53]=.6;a[57]=120000;a[58]=2400;a[69]=status;};
@@ -123,4 +123,31 @@ test('basemap bounds and size are validated; map errors do not affect dashboard'
  f.c.Maps.newStaticMap=()=>{throw Error('quota');};
  assert.throws(()=>f.c.getDashboard({op:'map',view:{lat:42.3,lng:-83.2,zoom:11}}),/temporarily unavailable/);
  assert.equal(f.c.getDashboard().deals.length,4);assert.equal(f.writes.length,0);
+});
+
+function extendStrategy(f,opts={}){
+ const header=vm.runInContext('STRATEGY_HEADERS',f.c),rows=f.cells['Financing Options'];
+ rows[0].push(...header);
+ while(rows.length<201)rows.push(Array(40).fill(''));
+ // 120k cash-funded acquisition, 100k refinance, 3k fees, 23k remaining.
+ const cf=2400-3033.96/12-2300.04/12-240-(100000*.075/12/(1-Math.pow(1+.075/12,-360)));
+ const row=['P1','123 Demo St','Partial cash to refinance',120000,0,0,2400,3033.96,2300.04,0,.1,0,.075,0,120000,1715.5-cf,cf,cf*12/120000,'Exit sensitivity','CORE STRATEGY - PRELIMINARY','ALTERNATIVE','Verify lender','Synthetic source','a'.repeat(64),'cash_to_refi','PURSUE',120000,23000,cf*12/23000,180000,100000,97000,'Peak cash ceiling',3000,0,30,.07,'research',120000,'2026-11-26'];
+ for(const [i,v] of Object.entries(opts))row[Number(i)]=v;
+ rows[200]=row;return row;
+}
+test('one explicit current pursuit drives all selected metrics and detail comparison',()=>{
+ const f=fake();const x=extendStrategy(f);
+ const d=f.c.getDashboard().deals[0];
+ assert.equal(d.strategyName,'Partial cash to refinance');assert.equal(d.cash,120000);assert.equal(d.cashRemaining,23000);
+ assert.equal(d.coc,x[28]);assert.equal(d.upfrontCoc,x[17]);assert.equal(d.refi,true);assert.equal(d.gate,'RESEARCH / NEEDS PROOF');
+ const details=f.c.getDealDetails('P1');assert.equal(details.deal.strategyId,d.strategyId);assert.equal(details.comparison.current.length,1);
+ assert.equal(details.scenarios.length,1);assert.equal(f.writes.length,0);
+});
+test('bad or stale strategy math and duplicate selection cannot override legacy',()=>{
+ for(const opts of [{16:9999},{38:130000},{27:1},{25:'COMPARE'},{20:'RECOMMENDED'}]){
+  const f=fake();extendStrategy(f,opts);const d=f.c.getDashboard().deals[0];
+  assert.equal(d.cash,30000);assert.equal(d.cf,1500);assert.equal(d.strategyId,undefined);
+ }
+ const f=fake();const x=extendStrategy(f);f.cells['Financing Options'].push([...x.slice(0,23),'b'.repeat(64),...x.slice(24)]);
+ const d=f.c.getDashboard().deals[0];assert.equal(d.cash,30000);assert.match(d.strategyWarning,/Conflicting/);
 });
