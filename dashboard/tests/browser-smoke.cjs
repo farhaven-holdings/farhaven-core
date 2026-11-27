@@ -12,10 +12,10 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  await page.route('https://images.example.test/**',route=>route.request().url().endsWith('/ok.jpg')?route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#dfe9e3"/><path d="M80 85L160 30l80 55v80H80Z" fill="#859a90"/><path d="M148 165v-49h24v49" fill="#dfe9e3"/><text x="160" y="18" text-anchor="middle" font-size="12" fill="#173b32">Synthetic photo fixture</text></svg>'}):route.abort());
  await page.addInitScript(()=>{
   const deals=[
-    {id:'P1',address:'123 Maple Street',city:'Taylor',zip:'48180',beds:4,baths:2,availability:'Unverified',stage:'REVIEW',decision:'REVIEW - qualifies at ask',ownerStatus:'New',ask:124900,target:124900,rehab:0,cash:32000,cf:1656,coc:.488,rent:3200,confidence:'Synthetic preview only',next:'Verify condition and operator terms.',rank:1,archived:false,url:'https://example.com/property',photo:'https://images.example.test/ok.jpg',gate:'NEEDS PROOF'},
-    {id:'P2',address:'456 Oak Avenue',city:'Wyandotte',zip:'48192',beds:5,baths:2,availability:'Unverified',stage:'REVIEW',decision:'REVIEW',ownerStatus:'Interested',ask:169900,target:169900,rehab:10000,cash:51077,cf:1941,coc:.456,rent:4000,confidence:'Synthetic preview only',next:'Confirm legal rooms.',rank:2,archived:false,gate:'NEEDS PROOF'},
-    {id:'P3',address:'789 Pine Road',city:'Southfield',beds:4,baths:1,availability:'Unverified',stage:'REVIEW',decision:'REVIEW',ownerStatus:'New',ask:162000,target:150000,rehab:8000,cash:47000,cf:1329,coc:.337,rent:3200,rank:3,archived:false,photo:'https://images.example.test/broken.jpg'},
-    {id:'P4',address:'555 Forest Lane',city:'Detroit',beds:4,baths:2,availability:'Unverified',stage:'PASS',decision:'PASS - full gut rehab',ownerStatus:'New',ask:45000,rehab:60000,cash:105000,cf:800,coc:.09,rank:null,archived:true}];
+    {id:'P1',address:'123 Maple Street',city:'Taylor',area:'Downriver',zip:'48180',beds:4,baths:2,availability:'Unverified',stage:'REVIEW',decision:'REVIEW - qualifies at ask',ownerStatus:'New',ask:124900,target:124900,rehab:0,cash:32000,cf:1656,coc:.488,rent:3200,confidence:'Synthetic preview only',next:'Verify condition and operator terms.',rank:1,archived:false,url:'https://example.com/property',photo:'https://images.example.test/ok.jpg',gate:'NEEDS PROOF'},
+    {id:'P2',address:'456 Oak Avenue',city:'Wyandotte',area:'Downriver',zip:'48192',beds:5,baths:2,availability:'Unverified',stage:'REVIEW',decision:'REVIEW',ownerStatus:'Interested',ask:169900,target:169900,rehab:10000,cash:51077,cf:1941,coc:.456,rent:4000,confidence:'Synthetic preview only',next:'Confirm legal rooms.',rank:2,archived:false,gate:'NEEDS PROOF'},
+    {id:'P3',address:'789 Pine Road',city:'Southfield',area:'Oakland',beds:4,baths:1,availability:'Unverified',stage:'REVIEW',decision:'REVIEW',ownerStatus:'New',ask:162000,target:150000,rehab:8000,cash:47000,cf:1329,coc:.337,rent:3200,rank:3,archived:false,photo:'https://images.example.test/broken.jpg'},
+    {id:'P4',address:'555 Forest Lane',city:'Detroit',area:'Detroit',beds:4,baths:2,availability:'Unverified',stage:'PASS',decision:'PASS - full gut rehab',ownerStatus:'New',ask:45000,rehab:60000,cash:105000,cf:800,coc:.09,rank:null,archived:true}];
   const notes={},favorites={};const isSaved=d=>Object.hasOwn(favorites,d.id)?favorites[d.id]:['Interested','Investigating','Offer Sent','Under Contract','Hold'].includes(d.ownerStatus);const data=()=>({deals:JSON.parse(JSON.stringify(deals.map(d=>({...d,saved:isSaved(d)})))),bestIds:['P1','P2','P3'],ownerStates:['New','Interested','Investigating','Offer Sent','Under Contract','Hold','Pass','Closed'],guidance:'Historical replay preview; status, rent, rehab and funding require verification.',refreshedAt:'Nov 26, 10:00 AM ET',lastLog:{date:'2026-11-26',type:'Synthetic fixture',result:'Preview data only',gaps:'No live requests.'}});
   window.mapRequests=[];window.failMap=false;
   function mockMap(request){
@@ -45,6 +45,22 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  assert.equal(await page.evaluate(()=>window.mapRequests.length),0,'default Cards must not call map services');
  assert.equal(await page.getByRole('heading',{level:1,name:'Deal Watchlist',exact:true}).count(),1);
  const assertPlan=async(cf,cash,count,coc)=>{for(const [id,value] of [['planCf',cf],['planCash',cash],['planCount',count],['planCoc',coc]])assert.equal(await page.locator('#'+id).textContent(),value,id);};
+ await assertPlan('$1,941','$51,077','1','45.6%');
+ assert.deepEqual(await page.locator('#dealCards .area-label').allTextContents(),['Downriver','Downriver','Oakland']);
+ await page.getByRole('button',{name:'Filter by area: Downriver',exact:true}).first().click();
+ await page.getByText('2 of 3 properties',{exact:true}).waitFor();
+ assert.equal(await page.locator('#area').inputValue(),'Downriver');
+ assert.deepEqual(await page.locator('#city option').allTextContents(),['All cities','Taylor','Wyandotte']);
+ await page.locator('#city').selectOption('Taylor');await page.getByText('1 of 3 properties',{exact:true}).waitFor();
+ await page.locator('#area').selectOption('Oakland');await page.getByText('1 of 3 properties',{exact:true}).waitFor();
+ assert.equal(await page.locator('#city').inputValue(),'');
+ assert.deepEqual(await page.locator('#dealCards .area-label').allTextContents(),['Oakland']);
+ await page.locator('[data-view=table]').click();assert.equal(await page.locator('#dealRows tr').count(),1);
+ assert.equal(await page.locator('#dealRows .area-label').textContent(),'Oakland');
+ await page.locator('[data-view=cards]').click();
+ await page.locator('#clearFilters').click();await page.getByText('3 of 3 properties',{exact:true}).waitFor();
+ await page.locator('#search').fill('downriver');await page.getByText('2 of 3 properties',{exact:true}).waitFor();
+ await page.locator('#clearFilters').click();await page.getByText('3 of 3 properties',{exact:true}).waitFor();
  await assertPlan('$1,941','$51,077','1','45.6%');
  // Cover incomplete data, negative net, zero cash and archive exclusion independently
  // from the fixture's normal favorites and interaction sequence.
@@ -129,6 +145,8 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  await page.locator('#mapOverlay').waitFor({state:'hidden'});
  await page.locator('#mapFit').click();await page.locator('#mapOverlay').waitFor({state:'hidden'});
  await page.screenshot({path:'dashboard/previews/map.png',fullPage:true});
+ await page.locator('#area').selectOption('Downriver');await page.getByText('2 of 2 locations matched',{exact:true}).waitFor();
+ assert.deepEqual(await page.locator('#mapList .area-label').allTextContents(),['Downriver','Downriver']);
  await page.locator('#city').selectOption('Taylor');await page.getByText('1 of 1 locations matched',{exact:true}).waitFor();await page.locator('#mapImage').waitFor({state:'visible'});
  assert.equal(await page.locator('#mapList .map-item').count(),1);
  await page.locator('#clearFilters').click();await page.getByText('2 of 3 locations matched · 1 unmapped',{exact:true}).waitFor();await page.locator('#mapImage').waitFor({state:'visible'});
