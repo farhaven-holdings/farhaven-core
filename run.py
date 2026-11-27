@@ -100,7 +100,7 @@ def run(payload, config, as_of, rehab_catalog=None):
         row["sensitivity_by_calculation"] = {r["calculation_id"]:stress(r,config,risk) for r in (row.get("scenarios") or row.get("screening_scenarios") or []) if "calculation_id" in r}
         row["funding_research"] = funding_research(p, inputs, row, config)
         # Financing is core research, never skipped with optional media/layout.
-        row["strategy_comparison"] = compare_strategies(p,row,config)
+        row["strategy_comparison"] = compare_strategies(p,row,config,as_of)
         row["_research_inputs"] = inputs
     # Core ledger is complete before any optional visual or design work.
     ledger = candidate_ledger(rows,config)

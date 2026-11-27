@@ -14,7 +14,7 @@ from refinance import refinance
 STRATEGY_HEADER = ("Strategy ID","Strategy Type","Pursuit Selection",
     "Cash Before Refi","Capital Remaining","Retained CoC","ARV","Exit Loan",
     "Net Refi Proceeds","Upfront Cash Basis","Refi Fees","Bridge Payoff",
-    "Term Years","First-Year Return","Strategy Feasibility")
+    "Term Years","First-Year Return","Strategy Feasibility","Ask Basis","Analysis Date")
 # Rows below the legacy A:W200 formula lookup are separate comparison rows
 # in the SAME Financing Options tab. No RECOMMENDED marker in these rows.
 START_ROW = 201
@@ -129,7 +129,7 @@ def _refi(p, case, config, risk, baseline):
         "refinance_result":r,
     },None
 
-def compare(p, row, config):
+def compare(p, row, config, as_of=None):
     risk=row.get("execution_risk",{})
     if row.get("status")!="candidate":
         return {"strategies":[],"pursuit_id":None,"gaps":[{"reason":"not_candidate"}],"publication_allowed":False}
@@ -167,6 +167,9 @@ def compare(p, row, config):
     # require a supported calculator rather than a disguised single loan.
     gaps.append({"type":"creative_financing","reason":"evaluate_supplied_terms_only; multi-note_and_JV_terms_require_supported_model"})
     cases=list({x["id"]:x for x in cases}.values())
+    for x in cases:
+        x["ask_basis"]=p["asking_price"]
+        x["analysis_date"]=as_of.isoformat() if as_of is not None else str(p.get("checked_on") or "")
     # First choose a structurally modeled strategy meeting BOTH hurdles.
     # Research leads cannot replace it solely on post-refi CoC. If none passes,
     # pursue the strongest conditional lead. If none meets both, show baseline.
@@ -191,4 +194,4 @@ def finance_row(pid,address,x,selected):
             x["funding"],"CORE STRATEGY - PRELIMINARY","ALTERNATIVE",x["reason"],x["evidence"],
             x["id"],x["type"],"PURSUE" if selected else "COMPARE",x["before_refi"],x["remaining"],
             x["retained_coc"],x["arv"],x["refi_loan"],x["refi_proceeds"],x["basis"],
-            x["refi_fees"],x["payoff"],x["term"],x["first_year_return"],x["feasibility"]]
+            x["refi_fees"],x["payoff"],x["term"],x["first_year_return"],x["feasibility"],x["ask_basis"],x["analysis_date"]]

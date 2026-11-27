@@ -127,7 +127,7 @@ class GoogleSheets:
         if options and options["columnCount"]>=WIDTH:
             rows=options["rowCount"]
             if rows>5000:raise ValueError("Strategy grid exceeds supported snapshot limit")
-            grid=self.pad(self.values("'Financing Options'!A1:AL"+str(rows),'FORMULA'),rows,WIDTH)
+            grid=self.pad(self.values("'Financing Options'!A1:AN"+str(rows),'FORMULA'),rows,WIDTH)
             if tuple(grid[0][23:])==STRATEGY_HEADER:sn["strategy_grid"]=grid
             elif any(v not in (None,"") for v in grid[0][23:]):raise ValueError("Unknown finance extension schema")
         return sn
@@ -136,7 +136,7 @@ class GoogleSheets:
     def readback(self):
         sn=self.snapshot()
         rows=len(sn["strategy_grid"]) if "strategy_grid" in sn else 200
-        cols="AL" if "strategy_grid" in sn else "W"
+        cols="AN" if "strategy_grid" in sn else "W"
         return self.values('Deals!A1:BS400'),self.values("'Financing Options'!A1:"+cols+str(rows))
     def log(self,values):
         return self.apply([{'appendCells':{'sheetId':SHEETS['Scan Log'],'rows':[{'values':[{'userEnteredValue':{'numberValue':v} if type(v) in (int,float) else {'stringValue':str(v)}} for v in values]}],'fields':'userEnteredValue'}}])

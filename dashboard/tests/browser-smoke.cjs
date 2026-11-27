@@ -69,6 +69,10 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
   {count:1,archived:0,missing:0,cf:1000,cash:0,coc:null},
   {count:1,archived:0,missing:1,cf:1000,cash:null,coc:null}
  ]);
+ const refiPlan=await page.evaluate(()=>window.__testSummarizeSavedPlan([{saved:true,archived:false,cf:1016,cash:120000,cashRemaining:23000,refi:true},{saved:true,archived:false,cf:1240,cash:46550,cashRemaining:46550}]));
+ assert.equal(refiPlan.cash,166550);assert.equal(refiPlan.remaining,69550);
+ assert.ok(Math.abs(refiPlan.coc-2256*12/166550)<1e-9);
+ assert.ok(Math.abs(refiPlan.retainedCoc-2256*12/69550)<1e-9);
  assert.equal(await page.locator('#research,#researchLabel,#guidance,.research-popover').count(),0,'technical guidance must not render on the dashboard');
  assert.equal(await page.getByText('Historical replay preview; status, rent, rehab and funding require verification.',{exact:true}).count(),0);
  assert.equal(await page.locator('.intro').textContent(),'Detroit-area investment opportunities · Estimated returns require verification.');
