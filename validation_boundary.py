@@ -4,7 +4,10 @@ No network or publication. Independent validator remains unchanged.
 import hashlib, json, subprocess, sys
 from watchlist_plan import owner_snapshot
 from filter_deals import property_key
-from scan_market import write_atomic as save
+from pathlib import Path
+
+def save(path,obj):
+    path=Path(path);tmp=path.with_suffix(path.suffix+'.tmp');tmp.write_text(json.dumps(obj,ensure_ascii=True));tmp.replace(path)
 
 def validation_input(result, scanned_at, snapshot=None):
     records=[]
