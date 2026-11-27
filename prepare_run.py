@@ -9,7 +9,7 @@ from candidate_sync import plan_candidate_writes, plan_candidate_finance
 from audit_trail import fingerprint
 from publication import instant
 from scan_market import write_atomic
-from end_to_end import validation_input
+from validation_boundary import validation_input
 
 SHEET_IDS={"Deals":101,"BEST OPPORTUNITIES":106,"Financing Options":104}
 
