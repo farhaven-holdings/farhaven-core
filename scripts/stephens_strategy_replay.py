@@ -19,6 +19,7 @@ def replay():
            asking_price=85000,status="active",checked_on="2026-11-26",
            description="Substantial work and full cleanout; public records 3/1 vs advertised 4/2; no gallery review",
            listing_url="https://www.realestateone.com/MI/Macomb/Center%20Line/7594-Stephens-Center-Line-MI-48015/50225371-MIRM")
+    p["source_url"]=p["listing_url"]
     base=dict(price=85000,rehab=25000,closing_costs=2550,holding_costs=2000,other_upfront=0,
               monthly_taxes=252.83,monthly_insurance=191.67,monthly_other_costs=0,
               loan_amount=0,annual_interest_rate=0,loan_term_years=0)
@@ -36,7 +37,10 @@ def replay():
     p["refinance_scenarios"]=[{"name":"Partial cash to refinance","acquisition":a,"exit_terms":e},
         {"name":"Maximum cash to refinance","acquisition":a,"exit_terms":{**e,"ltv":.75,"refinance_closing_costs":4050}}]
     cfg=json.loads((ROOT/"config.json").read_text())
-    c=run({"properties":[p],"run_auxiliary":False},cfg,date(2026,11,26))["strategy_comparisons"][0]
+    result=run({"properties":[p],"run_auxiliary":False},cfg,date(2026,11,26))
+    if not result["strategy_comparisons"]:raise ValueError("Fixture was not a candidate: "+str(result["discovery_reasons"]))
+    c=result["strategy_comparisons"][0]
+    assert len(c["strategies"])==4 and c["pursuit_id"],c
     return c,[finance_row("SMOKE-7594-STEPHENS-48015",p["address"],x,x["id"]==c["pursuit_id"]) for x in c["strategies"]]
 
 if __name__=="__main__":
