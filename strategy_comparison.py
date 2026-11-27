@@ -33,7 +33,7 @@ def _direct(p, s, config, risk, research=False, reason=""):
     # Unaccepted terms are research, not an actionable financing path.
     status="research" if research or discount>0 else "modeled"
     return {
-        "id":s.get("calculation_id") or _id(p,s,config),
+        "id":_id(p,{k:v for k,v in s.items() if k!="calculation_id"},config),
         "type":"all_cash" if not s["loan_amount"] else "purchase_financing",
         "name":("Cash purchase" if not s["loan_amount"] else ("Smaller-balance loan" if research else "Purchase financing")) + (" at proposed offer" if discount else " at ask"),
         "funding":s["funding"],"price":s["price"],"rehab":s["rehab"],
@@ -54,7 +54,7 @@ def _direct(p, s, config, risk, research=False, reason=""):
         "discount":discount,"buy_ready":False,"publication_allowed":False,
     }
 
-def _refi(p, case, config, risk, baseline):
+def _refi(p, case, config, risk, baselines):
     if not isinstance(case,dict):
         return None,{"type":"refinance","reason":"invalid_scenario"}
     a,e=case.get("acquisition",{}),case.get("exit_terms",{})
@@ -65,11 +65,12 @@ def _refi(p, case, config, risk, baseline):
         return None,{"type":"refinance","reason":r.get("reason","missing_terms"),"result":r}
     # Same deal, same operating basis unless a separately analyzed rental
     # scenario supplies matching evidence. Never let an exit override owner rent.
-    if not baseline or any(abs(x-y)>.03 for x,y in (
-            (e["monthly_owner_rent"],baseline["rent"]),
-            (e["monthly_taxes"]*12,baseline["taxes"]),
-            (e["monthly_insurance"]*12,baseline["insurance"]),
-            (e["monthly_other_costs"],baseline["other"]))) or a["price"]>p["asking_price"] or p["asking_price"]-a["price"]>config["near_hit_max_discount"]:
+    comparable=any(all(abs(x-y)<=.03 for x,y in (
+            (e["monthly_owner_rent"],b["rent"]),
+            (e["monthly_taxes"]*12,b["taxes"]),
+            (e["monthly_insurance"]*12,b["insurance"]),
+            (e["monthly_other_costs"],b["other"]))) for b in baselines)
+    if not comparable or a["price"]>p["asking_price"] or p["asking_price"]-a["price"]>config["near_hit_max_discount"]:
         return None,{"type":"refinance","reason":"refi_not_on_comparable_property_and_operating_basis"}
     # For reimbursement financing assume NO rehab draw is received until
     # after spending it. This is a conservative capital ceiling, not a
@@ -155,9 +156,9 @@ def compare(p, row, config, as_of=None):
                   "Modeled loan below current lender minimum; actual smaller-balance lender required")
         if x:cases.append(x)
     gaps=[]
-    baseline=next((x for x in cases if not x["discount"] and x["type"]=="all_cash"),None) or next((x for x in cases if not x["discount"]),None)
+    baselines=[x for x in cases if not x["discount"]]
     for ref in p.get("refinance_scenarios",[]):
-        x,error=_refi(p,ref,config,risk,baseline)
+        x,error=_refi(p,ref,config,risk,baselines)
         if x:cases.append(x)
         if error:gaps.append(error)
     if not p.get("refinance_scenarios"):

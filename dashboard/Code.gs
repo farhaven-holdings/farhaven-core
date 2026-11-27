@@ -110,7 +110,7 @@ function validStrategy_(s){
   const monthlyRate=s.rate/12, debt=debtLoan?(monthlyRate?debtLoan*monthlyRate/(-Math.expm1(-s.term*12*Math.log1p(monthlyRate))):debtLoan/(s.term*12)):0;
   if(!close(s.debt,debt)||!close(s.cf,s.rent-s.taxes/12-s.insurance/12-s.other-s.rent*s.reserve-s.debt)||!close(s.coc,s.cf*12/s.cash,.00003))return false;
   if(refi_(s)){
-    if(![s.beforeRefi,s.arv,s.exitLoan,s.refiFees,s.payoff].every(nn)||s.arv<=0||s.exitLoan<=0||s.exitLoan>s.arv||s.payoff<s.loan||!close(s.beforeRefi,s.price+s.rehab+s.closing-s.loan)||!close(s.proceeds,s.exitLoan-s.payoff-s.refiFees)||!close(s.remaining,s.beforeRefi-s.proceeds)||s.cash+.06<s.beforeRefi+Math.max(0,-s.proceeds))return false;
+    if(![s.beforeRefi,s.arv,s.exitLoan,s.refiFees,s.payoff].every(nn)||s.arv<=0||s.exitLoan<=0||s.exitLoan>s.arv||s.payoff<s.loan||!close(s.beforeRefi,s.price+s.rehab+s.closing-s.loan)||!close(s.proceeds,s.exitLoan-s.payoff-s.refiFees)||!close(s.remaining,s.beforeRefi-s.proceeds)||!close(s.cash,s.price+s.rehab+s.closing-s.price*s.ltv+Math.max(0,-s.proceeds))||s.loan+.06<s.price*s.ltv||s.loan-s.price*s.ltv>s.rehab+.06||(s.type==='cash_to_refi'&&s.loan!==0)||(s.type==='brrrr'&&s.loan===0))return false;
     return s.remaining>0?close(s.retainedCoc,s.cf*12/s.remaining,.00003):s.retainedCoc===null;
   }
   return (s.type==='all_cash'?s.loan===0:s.loan>0)&&close(s.loan,s.price*s.ltv)&&close(s.cash,s.price+s.rehab+s.closing-s.loan)&&close(s.remaining,s.cash)&&close(s.retainedCoc,s.coc,.00003);
@@ -605,11 +605,11 @@ function availabilityClass(d){return (d.availability||'').toLowerCase()==='activ
 function availabilityTitle(d){return 'Listing status: '+availabilityText(d)+(d.checked?' · Last status check: '+d.checked:' · Status check not recorded');}
 function cocLabel(d){return d.refi?'Post-refi CoC':'Est. CoC';}
 function cocDisplay(d){return d.refi&&typeof d.cashRemaining==='number'&&d.cashRemaining<=0?'Recovered':pct(d.coc);}
-function fundingLine(d){return d.strategyWarning?'Strategy review needed':d.strategyName?(d.strategyStatus==='research'?'Investigate: ':'Pursue: ')+d.strategyName:d.funding||conciseDecision(d);}
+function fundingLine(d){if(/^pass\b/i.test(d.decision||''))return conciseDecision(d);return d.strategyWarning?'Strategy review needed':d.strategyName?(d.strategyStatus==='research'?'Investigate: ':'Pursue: ')+d.strategyName:d.funding||conciseDecision(d);}
 function makeCard(d){
  const card=el('article','listing');card.append(makePhoto(d));const content=el('div','listing-content');
  const priceBlock=el('div','price-block'),price=el('div','price-line'),availability=el('div','listing-status'+availabilityClass(d),availabilityText(d));availability.title=availabilityTitle(d);price.append(el('div','ask-price',money(d.ask)),availability);priceBlock.append(price);
- const target=el('div','target-line',d.target!==null&&d.target!==undefined&&d.target!==d.ask?'Target '+money(d.target):'');priceBlock.append(target);content.append(priceBlock);
+ const target=el('div','target-line',[d.target!==null&&d.target!==undefined&&d.target!==d.ask?'Target '+money(d.target):'',d.refi?'After refi: '+money(Math.max(0,d.cashRemaining))+' retained':''].filter(Boolean).join(' · '));target.title=target.textContent;priceBlock.append(target);content.append(priceBlock);
  const address=el('div','listing-address'),btn=el('button','address',d.address);btn.type='button';btn.title=d.address;btn.addEventListener('click',()=>openDetails(d.id));const meta=el('div','listing-meta',[d.city+(d.zip?' '+d.zip:''),n(d.beds)+' bd',n(d.baths)+' ba'].join(' · '));meta.title=meta.textContent;address.append(btn,meta);content.append(address);
  const returns=el('div','returns');returns.append(stat('Est. net / mo',money(d.cf),d.cf!==null&&d.cf<0),stat(cocLabel(d),cocDisplay(d),d.coc!==null&&d.coc<0));content.append(returns);
  const costs=el('div','cost-row');costs.append(stat('Cash upfront',money(d.cash)),stat('Rehab',money(d.rehab)));content.append(costs);
@@ -806,6 +806,8 @@ function renderStrategySection(data){
  if(comparison?.error)sc.append(el('p','secondary',comparison.error+'. The current card uses legacy purchase estimates.'));
  if(comparison?.current?.length){
   sc.append(el('p','secondary','Pursuit is a research recommendation, not financing approval. Refi returns use retained capital; upfront cash remains the conservative liquidity requirement.'),strategyTable(comparison.current,true,data.deal.strategyId));
+  if(!comparison.current.some(x=>x.type==='brrrr'||x.type==='cash_to_refi'))sc.append(el('p','secondary','Refinance not modeled: supply supported acquisition, ARV and exit terms.'));
+  sc.append(el('p','secondary','Seller financing, subject-to or partnerships require actual terms and a compatible financial model.'));
   if(comparison.history?.length||data.scenarios.length){
    const previous=el('details','strategy-history');previous.append(el('summary','','Previous and legacy financing cases'));
    if(data.scenarios.length)previous.append(strategyTable(data.scenarios,false,null));

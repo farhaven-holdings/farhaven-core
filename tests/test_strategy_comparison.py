@@ -78,7 +78,7 @@ class StrategyTests(unittest.TestCase):
         self.assertGreater(len(plan["expected_strategy_rows"]),1)
         self.assertTrue(all(x["row"]>=START_ROW for x in plan["updates"]))
         self.assertEqual(sum(x["values"][25]=="PURSUE" for x in plan["expected_strategy_rows"]),1)
-        for e in plan["expected_strategy_rows"]:grid[e["row"]-1]=e["values"]
+        for e in plan["expected_strategy_rows"]:grid[e["row"]-1]=deepcopy(e["values"])
         self.assertTrue(verify_strategy_readback(plan,grid))
         next_plan={"expected_candidates":plan["expected_candidates"],"updates":[]}
         plan_strategy_rows(next_plan,r,{"strategy_grid":grid})
