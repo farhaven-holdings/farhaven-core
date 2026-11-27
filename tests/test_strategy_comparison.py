@@ -83,6 +83,33 @@ class StrategyTests(unittest.TestCase):
         next_plan={"expected_candidates":plan["expected_candidates"],"updates":[]}
         plan_strategy_rows(next_plan,r,{"strategy_grid":grid})
         self.assertFalse(next_plan["updates"])
-        self.assertEqual(next_plan["strategy_retained"],["TEST"])
+        self.assertEqual(next_plan["expected_strategy_rows"],[])
+        # Manual comparison rows remain protected, even on an engine-owned candidate.
+        grid[START_ROW-1][19]="MANUAL - PRELIMINARY"
+        manual={"expected_candidates":plan["expected_candidates"],"updates":[]}
+        plan_strategy_rows(manual,r,{"strategy_grid":grid})
+        self.assertEqual(manual["strategy_retained"],["TEST"])
+        self.assertFalse(manual["updates"])
+        grid[START_ROW-1][19]="CORE STRATEGY - PRELIMINARY"
         grid[START_ROW-1][16]+=1
         with self.assertRaises(ValueError):verify_strategy_readback(plan,grid)
+
+    def test_documented_bridge_can_win_over_purchase_financing(self):
+        p=stephens(description="Needs cosmetic work")
+        p["scenarios"][1]["minimum_loan"]=0
+        case=p["refinance_scenarios"][0]
+        # Synthetic, complete evidence: funded purchase, rehab reimbursed, explicit costs.
+        case["acquisition"].update(bridge_purchase_draw=68000,bridge_rehab_draw=25000,bridge_payoff=93000)
+        case["exit_terms"].update(ltv=125000/180000,refinance_closing_costs=3750,monthly_qualifying_rent=2200,monthly_owner_rent=2400)
+        # Use a lower exit rate to create a modeled qualifying path, not a lender quote.
+        case["exit_terms"]["annual_interest_rate"]=.05
+        case["months_to_refinance"]=3
+        case["execution_evidence"]={k:"https://example.com/"+k for k in ("value_source","lender_quote","capital_plan","rehab_scope","timeline_source","rent_source")}
+        c=run({"properties":[p],"run_auxiliary":False},CONFIG,TODAY)["strategy_comparisons"][0]
+        b=next(x for x in c["strategies"] if x["type"]=="brrrr")
+        self.assertEqual(b["feasibility"],"modeled")
+        self.assertEqual(b["upfront"],52000)
+        self.assertEqual(b["remaining"],2750)
+        self.assertTrue(b["passes"])
+        self.assertEqual(c["pursuit_id"],b["id"])
+        self.assertFalse(b["publication_allowed"])

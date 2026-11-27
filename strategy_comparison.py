@@ -7,7 +7,7 @@ is inferred. A result's retained CoC never masquerades as its upfront return.
 from math import isfinite
 from audit_trail import fingerprint
 from filter_deals import number, property_key
-from publication import arithmetic_ok
+from publication import arithmetic_ok, https
 from execution_risk import execution_adjusted
 from refinance import refinance
 
@@ -96,6 +96,16 @@ def _refi(p, case, config, risk, baseline):
     cf=r["net_monthly_cash_flow"]
     remaining=r["cash_left_in_deal"]
     upfront_coc=cf*12/peak
+    # Only a documented timing/capital plan earns credit for recycling capital
+    # in the first-year comparison. These links are supplied evidence, not
+    # independent proof of approval. The publication gate remains separate.
+    evidence=case.get("execution_evidence")
+    required=("value_source","lender_quote","capital_plan","rehab_scope","timeline_source","rent_source")
+    supported=(delay is not None and isinstance(evidence,dict) and
+               all(https(evidence.get(k)) for k in required) and
+               (a["price"]==p["asking_price"]))
+    risk_capital=(adjusted*effective_delay+max(0,remaining+extra)*(12-effective_delay))/12 if supported else adjusted
+    risk_capital=max(risk_capital,adjusted*effective_delay/12)
     return {
         "id":_id(p,case,config),"type":"brrrr" if a["bridge_purchase_draw"] or a["bridge_rehab_draw"] else "cash_to_refi",
         "name":str(case.get("name") or ("Bridge to refinance" if a["bridge_purchase_draw"] or a["bridge_rehab_draw"] else "Cash to refinance")),
@@ -110,11 +120,11 @@ def _refi(p, case, config, risk, baseline):
         "arv":r["arv"],"refi_loan":r["refinance_loan"],"refi_proceeds":r["net_refinance_proceeds"],
         "refi_fees":e["refinance_closing_costs"],"payoff":r["bridge_payoff"],
         "debt":r["monthly_debt"],"cf":cf,
-        "first_year_return":round(cf*(12-effective_delay)/adjusted,6),"adjusted_cash":round(adjusted,2),
-        "basis":"Conservative peak: all rehab paid before reimbursement; exit shortfall included; no income assumed before refi",
-        "feasibility":"research","passes":bool(r["financial_thresholds_met"]),
-        "reason":"Conditional exit; verify ARV, DSCR, lender, cash/draw timing and rehab" + ("; refinance timing missing" if delay is None else ""),
-        "evidence":" | ".join(str(e[k]) for k in ("arv_source","terms_source","rent_source")),
+        "first_year_return":round(cf*(12-effective_delay)/risk_capital,6),"adjusted_cash":round(adjusted,2),
+        "basis":"Conservative peak: all rehab paid before reimbursement; exit shortfall included; no income assumed before refi"+("; documented timing: time-weighted first-year capital" if supported else "; first-year return on peak plus contingency"),
+        "feasibility":"modeled" if supported else "research","passes":bool(r["financial_thresholds_met"]),
+        "reason":("Documented modeled exit; confirm evidence and closing feasibility" if supported else "Conditional exit; verify ARV, DSCR, lender, cash/draw timing and rehab") + ("; refinance timing missing" if delay is None else ""),
+        "evidence":" | ".join([str(e[k]) for k in ("arv_source","terms_source","rent_source")]+([str(evidence[k]) for k in required] if supported else [])),
         "discount":max(0,p["asking_price"]-a["price"]),"buy_ready":False,"publication_allowed":False,
         "refinance_result":r,
     },None
@@ -167,7 +177,7 @@ def compare(p, row, config):
         best=None
     cases.sort(key=lambda x:(x["id"]!=(best["id"] if best else None),not x["passes"],-x["first_year_return"],x["id"]))
     return {"strategies":cases,"pursuit_id":best["id"] if best else None,"gaps":gaps,
-            "selection_basis":"Meet both hurdles; structurally modeled before speculative terms; maximize first-year return on upfront capital at risk, then lower cash and net CF. Retained CoC is separate.",
+            "selection_basis":"Meet both hurdles; structurally modeled before speculative terms; maximize first-year return on capital at risk (time-weighted for documented refi timing), then lower peak cash and net CF. Retained CoC is separate.",
             "publication_allowed":False}
 
 def _score(x):
@@ -178,7 +188,7 @@ def finance_row(pid,address,x,selected):
     return [pid,address,x["name"],x["price"],x["rehab"],x["closing"],x["rent"],
             x["taxes"],x["insurance"],x["other"],x["reserve"],x["purchase_ltv"],x["rate"],
             x["loan"],x["upfront"],x["debt"],x["cf"],x["upfront_coc"],
-            x["funding"],"PRELIMINARY","ALTERNATIVE",x["reason"],x["evidence"],
+            x["funding"],"CORE STRATEGY - PRELIMINARY","ALTERNATIVE",x["reason"],x["evidence"],
             x["id"],x["type"],"PURSUE" if selected else "COMPARE",x["before_refi"],x["remaining"],
             x["retained_coc"],x["arv"],x["refi_loan"],x["refi_proceeds"],x["basis"],
             x["refi_fees"],x["payoff"],x["term"],x["first_year_return"],x["feasibility"]]

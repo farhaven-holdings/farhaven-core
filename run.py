@@ -44,7 +44,6 @@ def run(payload, config, as_of, rehab_catalog=None):
     pages={}
     for page in payload.get("listing_photo_pages",[]):
         if not isinstance(page,dict) or page.get("observed_on")!=as_of.isoformat():continue
-        from filter_deals import property_key
         key=property_key(page)
         if key:pages.setdefault(key,[]).append(page)
     if pages:
