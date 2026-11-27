@@ -16,6 +16,7 @@ from urllib.parse import quote, urlencode
 from discovery_queries import queries, request, accept_response
 from filter_deals import property_key
 from run import run
+from validation_boundary import validation_input, run_validator
 from strategy_comparison import WIDTH, STRATEGY_HEADER
 from candidate_sync import plan_candidate_writes, verify_candidate_readback, plan_candidate_finance, verify_finance_readback,verify_strategy_readback
 from watchlist_plan import owner_snapshot
