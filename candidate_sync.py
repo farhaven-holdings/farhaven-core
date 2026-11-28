@@ -7,6 +7,7 @@ Only engine-owned preliminary records can refresh; linked BEST rows and
 manual/verified records are protected. No changes to BEST or emails in this phase.
 """
 import hashlib
+from owner_inputs import has_override
 from seller_motivation import summary as motivation_summary
 from filter_deals import number, property_key
 from publication import arithmetic_ok, current_status, instant, https
@@ -24,7 +25,7 @@ def same(a,b):
 
 def owned_preliminary(old, finance, pid, best_ids):
     # A formula-linked Best entry would otherwise change indirectly without publication.
-    if pid in best_ids or not pid.startswith("CORE-") or not str(at(old,39) or "").startswith("PRELIMINARY"):
+    if has_override(old) or populated(at(old,72)) or pid in best_ids or not pid.startswith("CORE-") or not str(at(old,39) or "").startswith("PRELIMINARY"):
         return False
     # A display-only thumbnail does not establish condition or underwriting.
     if populated(at(old,44)) and not photo_url(at(old,44)):

@@ -5,6 +5,7 @@ from datetime import date
 import json
 from pathlib import Path
 from filter_deals import filter_listings, property_key
+from owner_inputs import apply_snapshot
 from analyze_deal import analyze
 from scenarios import generate, shortlist
 from analyze_layout import review_layout, evaluate_conversion
@@ -52,7 +53,7 @@ def run(payload, config, as_of, rehab_catalog=None):
             for page in pages.get(property_key(p),[]):
                 e=from_listing_html(p,page.get("html"),page.get("source_url"),page["observed_on"])
                 if e:p["photo_evidence"]=e;break
-    rows = filter_listings(enrichment["properties"], config, as_of)
+    rows = filter_listings(apply_snapshot(enrichment["properties"], payload.get("watchlist_snapshot") or payload.get("owner_input_snapshot")), config, as_of)
     preview_rows = []
     for row in rows:
         p = row["property"]

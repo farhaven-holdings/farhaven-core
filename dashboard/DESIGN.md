@@ -13,3 +13,6 @@ Use Deal Watchlist for the page and browser title: the records are prospective d
 
 ### V4.2 — My deal plan
 Replace generic tracked/shortlist/best metrics with a concise saved-deal plan. Emphasize aggregate estimated monthly net and cash needed, with selected count and blended estimated CoC. Existing heart selection and Saved navigation remain the controls. Totals are global across non-archived favorites, not dependent on current filter visibility. Empty and incomplete states must not imply nonexistent or confirmed returns. Keep the ivory/forest palette, responsive metric slots, and concise projection language.
+
+## V5.1 — Finance-aligned decision workspace
+Share the Farhaven Finance cool-neutral canvas, ink navy, cobalt accent and compact sans typography. Keep real property images, map, search, table, favorites and owner statuses. Place the last-ranked priority and decision-changing condition above search; separate ranking date from sheet synchronization. Cards show paying count and owner rent, with a short next action. Owner quotes and estimates have distinct evidence labels. No cosmetic confidence scores. The Today/Discover/Compare/Deal plan navigation and automated recommendation optimization remain later milestones.

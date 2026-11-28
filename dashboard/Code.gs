@@ -88,12 +88,93 @@ function researchInputs_(base,o){
  return result;
 }
 
+// Separate owner working inputs from scout research and published recommendations.
+const OWNER_INPUT_HEADER='Owner underwriting inputs (JSON)';
+const RENT_MODES=['auto','operator_quote','owner_estimate','signed_lease'];
+const RENT_LABEL={auto:'Calculated rent',operator_quote:'Operator quote (owner reported)',owner_estimate:'Owner estimate',signed_lease:'Signed lease (owner reported)'};
+function validOwnerInput_(o){
+ if(!o||typeof o!=='object'||Array.isArray(o)||!RENT_MODES.includes(o.mode))return false;
+ if(o.paying!==null&&(!Number.isInteger(o.paying)||o.paying<1||o.paying>100))return false;
+ if(typeof o.source!=='string'||o.source.length>1000)return false;
+ if(o.mode==='auto')return o.amount===null;
+ return typeof o.amount==='number'&&Number.isFinite(o.amount)&&o.amount>=0&&o.amount<=1000000&&(!['operator_quote','signed_lease'].includes(o.mode)||Boolean(o.source.trim()));
+}
+function parseOwnerInput_(raw){
+ if(raw===''||raw===undefined||raw===null)return null;
+ try{const o=JSON.parse(String(raw));if(o.v===1&&validOwnerInput_(o)&&typeof o.updated_at==='string'&&Number.isFinite(Date.parse(o.updated_at)))return o;}catch(e){}
+ return {invalid:true};
+}
+function purchaseScenario_(s){
+ if(!s)return null;
+ return {price:s.price,rehab:s.rehab,closing:s.closing,rent:s.rent,taxes:s.taxes,insurance:s.insurance,other:s.other,reserve:s.reserve,ltv:s.ltv,rate:s.rate,term:s.term||30,arv:s.arv??null};
+}
+function legacyInputs_(c,d){
+ if(!c.legacyFinance){
+  c.legacyFinance=Object.create(null);
+  const sh=sheet_(c.book,'Financing Options'),rows=sh.getRange(1,1,Math.min(200,sh.getLastRow()),23).getValues();
+  header_(rows[0],SCHEMA.finance,'Financing Options');
+  for(const row of rows.slice(1))if(row[0]&&row[20]==='RECOMMENDED'){
+   const k=String(row[0]);if(!c.legacyFinance[k])c.legacyFinance[k]=[];c.legacyFinance[k].push(scenario_(row));
+  }
+ }
+ const rows=c.legacyFinance[d.id]||[];
+ const close=(a,b)=>typeof a==='number'&&typeof b==='number'&&Math.abs(a-b)<.08;
+ if(rows.length===1){
+  const i=purchaseScenario_(rows[0]),a=decisionMath(i);
+  if(a&&close(i.price,d.target)&&close(i.rent,d.rent)&&close(a.cash,d.cash)&&close(a.net,d.cf))return i;
+ }
+ const i=d.decisionInputs,a=decisionMath(i);
+ return a&&close(i.price,d.target)&&close(i.rent,d.rent)&&close(a.cash,d.cash)&&close(a.net,d.cf)?i:null;
+}
+function ownerWorkingCase_(c,d,r,chosen,researchInputs){
+ const o=d.ownerInputs,finite=x=>typeof x==='number'&&Number.isFinite(x);
+ d.modelPaying=d.residents??num_(r[8]);const count=o?.paying??d.modelPaying,gross=num_(r[17]),share=num_(r[18]);
+ const normal=Number.isInteger(count)&&count>0&&finite(gross)&&finite(share)&&share>=0&&share<=1?count*gross*share:null;
+ d.calculatedRent=normal;d.calculatedPaying=count;d.rentInputBasis=d.researchHeadline?'Scout research case':num_(r[19])!==null?'Legacy fixed-rent input':'Published model';
+ if(!o||d.archived)return;
+ d.ownerWorking=true;d.publishedEstimate={price:d.target,rent:d.rent,cash:d.cash,cf:d.cf,coc:d.coc,residents:d.residents,refi:Boolean(d.refi)};
+ d.gate='OWNER INPUTS / RE-SCREEN REQUIRED';
+ if(o.invalid){d.rentInputBasis='Invalid saved input';d.ownerInputError='Saved owner input is invalid; correct or reset before relying on returns.';d.cf=null;d.coc=null;return;}
+ const rent=o.mode==='auto'?normal:o.amount;
+ const i=chosen?purchaseScenario_(chosen):d.researchHeadline?researchInputs:legacyInputs_(c,d);
+ d.rentInputBasis=RENT_LABEL[o.mode];d.rent=rent;d.residents=count;
+ if(Number.isInteger(count)&&Number.isInteger(d.beds)&&count>d.beds)d.ownerInputWarning='Reported paying count exceeds listed bedrooms; legal conversion/capacity not established.';
+ if(!finite(rent)){d.cf=null;d.coc=null;d.ownerInputError='Calculated rent needs a paying count, rate and share.';return;}
+ if(chosen&&refi_(chosen)){
+  const cf=chosen.cf+(rent-chosen.rent)*(1-chosen.reserve);
+  d.cf=cf;d.coc=chosen.remaining>0?cf*12/chosen.remaining:null;d.upfrontCoc=cf*12/chosen.cash;
+  d.ownerCase={rent:rent,cf:cf,coc:d.coc,cash:d.cash,refi:true};
+ }else{
+  const next=i?{...i,rent:rent}:null,a=decisionMath(next);
+  if(!a){d.cf=null;d.coc=null;d.ownerInputError='Current financing inputs do not reconcile; a new underwriting case is required.';return;}
+  d.cf=a.net;d.coc=a.coc;d.cash=a.cash;d.ownerCase={inputs:next,...a};
+ }
+ d.confidence='OWNER WORKING CASE — '+d.rentInputBasis+'; published shortlist has not been revalidated.';
+}
+function saveUnderwritingInputs_(id,expected,next){
+ requireOwner_();
+ if(typeof expected!=='string'||!validOwnerInput_(next))throw new Error('Enter a valid monthly owner rent, paying count and source for a quote or signed lease.');
+ return withLock_(function(){
+  const c=context_(),entry=entry_(c,id);
+  if(!c.ownerInputsEnabled)throw new Error('Owner input column not installed; no changes made.');
+  const target=c.deals.getRange(entry.row,73),raw=str_(target.getValue());
+  if(str_(c.deals.getRange(entry.row,1).getValue())!==id||target.getFormula()||raw!==expected||raw!==str_(entry.values[72]))throw new Error('Owner input or property changed. Reopen details before saving.');
+  const prior=parseOwnerInput_(raw),history=prior&&!prior.invalid?[...(Array.isArray(prior.history)?prior.history.slice(-4):[]),{mode:prior.mode,amount:prior.amount,paying:prior.paying,source:prior.source,updated_at:prior.updated_at}]:[];
+  const record={v:1,mode:next.mode,amount:next.amount,paying:next.paying,source:next.source.trim(),updated_at:new Date().toISOString(),history};
+  const value=JSON.stringify(record);
+  target.setValue(value);SpreadsheetApp.flush();
+  const fresh=context_();
+  if(entry_(fresh,id).row!==entry.row||str_(entry_(fresh,id).values[72])!==value)throw new Error('Owner input readback mismatch. Reopen details before retrying.');
+  return {id:id,ownerInputs:record};
+ });
+}
+
 function context_() {
   const book=SpreadsheetApp.openById(MASTER_ID);
   const deals=sheet_(book,'Deals'), best=sheet_(book,'BEST OPPORTUNITIES');
-  const width=deals.getLastColumn()>=72?72:71;
+  const width=Math.min(73,Math.max(71,deals.getLastColumn()));
   const dv=values_(deals,width), bv=best.getRange(4,1,147,16).getValues();
-  header_(dv[0],SCHEMA.deals,'Deals');if(width===72)header_(dv[0],{71:'Decision research (JSON)'},'Deals');header_(bv[0],SCHEMA.best,'BEST OPPORTUNITIES');
+  header_(dv[0],SCHEMA.deals,'Deals');if(width>=72)header_(dv[0],{71:'Decision research (JSON)'},'Deals');if(width>=73)header_(dv[0],{72:OWNER_INPUT_HEADER},'Deals');header_(bv[0],SCHEMA.best,'BEST OPPORTUNITIES');
   const dealMap=Object.create(null), bestMap=Object.create(null), bestIds=[];
   dv.slice(1).forEach(function(r,i){
     const id=str_(r[0]).trim();
@@ -109,7 +190,7 @@ function context_() {
     bestMap[id]={row:i+5,status:str_(r[1]).trim()};
     bestIds.push(id);
   });
-  return {book:book,deals:deals,best:best,dealMap:dealMap,bestMap:bestMap,bestIds:bestIds};
+  return {book:book,deals:deals,best:best,dealMap:dealMap,bestMap:bestMap,bestIds:bestIds,ownerInputsEnabled:width>=73};
 }
 function currentStatus_(c,id) {
   return owner_((c.bestMap[id] && c.bestMap[id].status) || c.dealMap[id].values[69]);
@@ -210,7 +291,7 @@ function rowModel_(c,id) {
     ask:num_(r[13]),target:num_(r[57]),rehab:num_(r[15]),cash:num_(r[51]),cf:num_(r[52]),coc:num_(r[53]),rent:num_(r[58]),
     funding:str_(r[48]),confidence:str_(r[38]),lastSeen:str_(r[39]),checked:str_(r[40]),next:str_(r[41]),url:str_(r[42]),
     rank:pos<0?null:pos+1,archived:archived,gate:str_(r[65]),photo:photoUrl_(r[43]),
-    strategyWarning:comparison.error,decisionInputs:decisionInputs_(r),research:research_(r[71])
+    strategyWarning:comparison.error,decisionInputs:decisionInputs_(r),research:research_(r[71]),ownerInputsEnabled:c.ownerInputsEnabled,ownerInputs:parseOwnerInput_(r[72])
   };
   if(chosen){
     d.target=chosen.price;d.rehab=chosen.rehab;d.cash=chosen.cash;d.cf=chosen.cf;
@@ -231,6 +312,7 @@ function rowModel_(c,id) {
     d.researchHeadline=true;d.confidence='CONDITIONAL RESEARCH — '+o.basis;d.gate='RESEARCH / NEEDS PROOF';
     if(typeof o.paying==='number')d.residents=o.paying;
   }
+  ownerWorkingCase_(c,d,r,chosen,inputs);
   return d;
 }
 function dashboard_(c) {
@@ -240,7 +322,7 @@ function dashboard_(c) {
   const logs=log.slice(1).filter(function(r){return r[0];});
   const last=logs.length?logs[logs.length-1]:null;
   return {deals:deals,bestIds:c.bestIds,ownerStates:OWNER_STATES.slice(),
-    guidance:str_(c.best.getRange('A2').getValue()),
+    guidance:str_(c.best.getRange('A2').getValue()),rankedAt:str_(c.best.getRange(3,8).getValue()),
     lastLog:last?{date:str_(last[0]),type:str_(last[1]),result:str_(last[2]),gaps:str_(last[11])}:null,
     refreshedAt:Utilities.formatDate(new Date(),'America/Detroit','MMM d, h:mm a')+' ET',
     sheetUrl:'https://docs.google.com/spreadsheets/d/'+MASTER_ID+'/edit'
@@ -317,7 +399,7 @@ function getDealDetails(id) {
   const comparison=strategies_(c,id);
   const order=function(s){return s.selection==='RECOMMENDED'?0:s.selection==='HISTORICAL'?2:1;};
   scenarios.sort(function(a,b){return order(a)-order(b);});
-  return {deal:rowModel_(c,id),ownerNote:str_(c.deals.getRange(entry.row,70).getNote()),
+  return {deal:rowModel_(c,id),ownerInputsRaw:str_(r[72]),ownerNote:str_(c.deals.getRange(entry.row,70).getNote()),
     facts:{total:num_(r[32]),taxes:num_(r[21]),insurance:num_(r[22]),other:num_(r[23]),reserve:num_(r[24]),ltv:num_(r[25]),rate:num_(r[26]),loan:num_(r[27]),debt:num_(r[29]),gross:num_(r[17]),share:num_(r[18]),closing:num_(r[16])},
     evidence:{notes:str_(r[47]),why:str_(r[50]),alternative:str_(r[55]),killer:str_(r[56]),ask:str_(r[44]),rehab:str_(r[45]),rent:str_(r[46]),photoReview:str_(r[60]),rentEvidence:str_(r[61]),seller:str_(r[62]),rehabEvidence:str_(r[63]),funding:str_(r[64]),legal:str_(r[66])},
     scenarios:scenarios,comparison:comparison};
@@ -337,6 +419,7 @@ function setDealStatus(id,expected,next,operation) {
   // google.script.run function registry after a versioned deployment is updated.
   // Favorite mutations explicitly select the separate boolean-only, BS-only path.
   if(operation==='favorite')return setFavorite(id,expected,next);
+  if(operation==='underwriting')return saveUnderwritingInputs_(id,expected,next);
   if(operation!==undefined&&operation!=='status')throw new Error('Invalid dashboard operation.');
   if(!OWNER_STATES.includes(next))throw new Error('Invalid owner status.');
   return withLock_(function(){
@@ -516,6 +599,14 @@ dialog[open]{animation:drawer-in .18s ease-out}@keyframes drawer-in{from{transfo
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 .decision-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}.decision-fields label{display:flex;flex-direction:column;gap:4px}.decision-fields input{width:100%;min-width:0;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}.decision-output{margin:10px 0}.decision-calculator summary{cursor:pointer;font-weight:600}.tabs{flex-wrap:wrap}.section .btn{margin:8px 0}
+
+.owner-input-actions{display:flex;gap:8px;flex-wrap:wrap}.owner-input-actions .btn{margin:4px 0}.decision-fields select{width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
+
+/* Shared Farhaven Finance design tokens; property imagery remains native to Acquisitions. */
+:root{--canvas:#f5f7fa;--paper:#fff;--ink:#14283f;--muted:#53677b;--pine:#2157cc;--pine-dark:#1848ac;--line:#e1e7ee;--soft:#eaf1ff;--warn:#90601c;--warn-bg:#fff3dc;--sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;--serif:var(--sans);--shadow:0 2px 9px rgba(20,40,63,.035);--radius:10px}
+header{background:#fff}.mast{border-bottom:1px solid var(--line)}.brand{font:750 21px/1 var(--sans);letter-spacing:-.04em;color:var(--ink)}.brand small{font-size:10px;letter-spacing:.11em;border-color:var(--line)}h1{font:750 clamp(29px,3vw,38px)/1.1 var(--sans);letter-spacing:-.045em}.hero{margin-bottom:18px}.plan-panel{background:#102641;color:white;border-color:#102641}.plan-head h2,.metric .v,.metric-return .v{color:white}.plan-head .plan-link{color:#c9dcff}.metric .k,.plan-note{color:#c2d0e1}.metric{border-color:#39536e}.plan-note{border-color:#39536e}.metric .v.negative,.metric-return .v.negative{color:#ffc0c8}.metric .v{letter-spacing:-.035em}.btn{border-color:var(--line)}.returns{background:var(--soft)}.cashflow,.area-label{color:var(--pine)}.listing-content{grid-template-rows:46px 80px 60px 44px 18px 48px 38px}.listing-basis{font-size:11px;font-weight:650;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}.decision-cue{font-size:11px;line-height:1.35;overflow:hidden;border-top:1px solid var(--line);padding-top:7px;min-width:0}.decision-cue strong{display:block;font-size:10px;letter-spacing:.035em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}.decision-cue span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.decision-focus{display:grid;grid-template-columns:minmax(170px,.6fr) minmax(0,2fr) auto;align-items:center;gap:12px;border:1px solid var(--line);border-radius:10px;background:white;padding:12px 16px;margin:0 0 14px}.decision-focus .focus-k{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}.decision-focus .focus-address{font-weight:750;font-size:15px;display:block;margin-top:4px}.decision-focus .focus-copy{min-width:0;font-size:12px;color:var(--muted);line-height:1.45}.decision-focus .focus-copy strong{display:block;color:var(--ink);font-size:13px;margin-bottom:3px}.decision-focus .btn{margin:0}.rank-tag{color:var(--ink)}.decision-fields input:disabled{opacity:.65}.section h3,.next-move h3{font-family:var(--sans);font-size:17px}.results-title h2{font-family:var(--sans);letter-spacing:-.04em}.listing-status.active{color:#127c60}.listing-status.uncertain{color:#90601c}.area-label{font-size:10px;letter-spacing:.07em}
+@media(max-width:730px){.decision-focus{grid-template-columns:1fr;gap:7px}.decision-focus .btn{justify-self:start}h1{font-size:30px}.listing-content{grid-template-rows:46px 80px 60px 44px 18px 48px 38px}}
+
 </style>
 </head>
 <body>
@@ -523,7 +614,7 @@ dialog[open]{animation:drawer-in .18s ease-out}@keyframes drawer-in{from{transfo
 <main id="main">
 <section class="hero" aria-label="Deal watchlist overview"><div><h1>Deal Watchlist</h1><p class="intro">Detroit-area investment opportunities · Estimated returns require verification.</p></div>
 <section class="plan-panel" aria-labelledby="planHeading"><div class="plan-head"><h2 id="planHeading">My deal plan</h2><button type="button" id="planSaved" class="plan-link">View saved <span class="icon" data-glyph="arrow"></span></button></div><div class="metrics" id="planMetrics" aria-live="polite" aria-atomic="true"><div class="metric metric-return"><div class="v" id="planCf">—</div><div class="k">Est. net / mo</div></div><div class="metric"><div class="v" id="planCash">—</div><div class="k">Total cash needed</div></div><div class="metric"><div class="v" id="planCount">—</div><div class="k">Saved deals</div></div><div class="metric metric-return"><div class="v" id="planCoc">—</div><div class="k">Blended CoC · upfront</div></div></div><p id="planNote" class="plan-note" aria-live="polite">Loading your saved deals…</p></section></section>
-<nav class="tabs" aria-label="Deal views" id="tabs"><button class="tab" data-tab="best" aria-pressed="true"><span class="icon" data-glyph="bars"></span>Best <span class="count" id="nBest"></span></button><button class="tab" data-tab="motivated" aria-pressed="false"><span class="icon" data-glyph="search"></span>Motivated Sellers <span class="count" id="nMotivated"></span></button><button class="tab" data-tab="pipeline" aria-pressed="false"><span class="icon" data-glyph="layers"></span>Pipeline <span class="count" id="nPipeline"></span></button><button class="tab" data-tab="saved" aria-pressed="false"><span class="icon" data-glyph="heart"></span>Saved <span class="count" id="nSaved"></span></button><button class="tab" data-tab="archive" aria-pressed="false"><span class="icon" data-glyph="archive"></span>Archive <span class="count" id="nArchive"></span></button></nav>
+<section id="decisionFocus" class="decision-focus" aria-label="Top acquisition decision" hidden></section><nav class="tabs" aria-label="Deal views" id="tabs"><button class="tab" data-tab="best" aria-pressed="true"><span class="icon" data-glyph="bars"></span>Best <span class="count" id="nBest"></span></button><button class="tab" data-tab="motivated" aria-pressed="false"><span class="icon" data-glyph="search"></span>Motivated Sellers <span class="count" id="nMotivated"></span></button><button class="tab" data-tab="pipeline" aria-pressed="false"><span class="icon" data-glyph="layers"></span>Pipeline <span class="count" id="nPipeline"></span></button><button class="tab" data-tab="saved" aria-pressed="false"><span class="icon" data-glyph="heart"></span>Saved <span class="count" id="nSaved"></span></button><button class="tab" data-tab="archive" aria-pressed="false"><span class="icon" data-glyph="archive"></span>Archive <span class="count" id="nArchive"></span></button></nav>
 <div class="filters"><div class="field search"><label for="search">Find a property</label><div class="search-wrap"><span class="icon" data-glyph="search"></span><input id="search" type="search" placeholder="Address, area, city or ZIP"></div></div><div class="field"><label for="area">Area</label><select id="area"><option value="">All areas</option></select></div><div class="field"><label for="city">City</label><select id="city"><option value="">All cities</option></select></div><div class="field"><label for="rehab">Max rehab</label><select id="rehab"><option value="">Any</option><option value="0">No rehab</option><option value="5000">$5,000</option><option value="10000">$10,000</option><option value="20000">$20,000</option></select></div><div class="field"><label for="cash">Max cash</label><select id="cash"><option value="">Any</option><option value="40000">$40,000</option><option value="60000">$60,000</option><option value="100000">$100,000</option></select></div><div class="field"><label for="minCf">Min net / mo</label><select id="minCf"><option value="">Any</option><option value="1000">$1,000+</option><option value="1500">$1,500+</option><option value="2000">$2,000+</option></select></div><div class="field"><label for="motivation">Seller signals</label><select id="motivation"><option value="">Any</option><option value="yes">Motivated / flexible</option></select></div><div class="field"><label for="sort">Sort</label><select id="sort"><option value="rank">Scout order</option><option value="cf">Net cash flow</option><option value="coc">Cash-on-cash</option><option value="rehab">Lowest rehab</option><option value="cash">Lowest cash</option><option value="ask">Lowest price</option></select></div><button class="btn small" id="clearFilters">Reset</button></div>
 <div class="results-line"><div class="results-title"><h2 id="sectionTitle">Best opportunities</h2><span id="resultCount" aria-live="polite">Loading…</span></div><div class="results-tools"><span class="sync" id="lastRefresh" aria-live="polite">Connecting…</span><div class="view-toggle" id="viewToggle" aria-label="Display mode"><button type="button" data-view="cards" aria-pressed="true"><span class="icon" data-glyph="cards"></span>Cards</button><button type="button" data-view="table" aria-pressed="false"><span class="icon" data-glyph="table"></span>Table</button><button type="button" data-view="map" aria-pressed="false"><span class="icon" data-glyph="pin"></span>Map</button></div></div></div>
 <section id="dealCards" class="listing-grid" aria-label="Properties"></section>
@@ -584,7 +675,7 @@ function renderPlan(deals){
  }
  $('planCf').classList.toggle('negative',p.cf!==null&&p.cf<0);
  $('planCoc').classList.toggle('negative',p.coc!==null&&p.coc<0);
- let note=p.count?'Projected if all selected deals close and stabilize.':'Heart properties to build your deal plan.';if(deals.some(d=>saved(d)&&!d.archived&&d.researchHeadline))note+=' Includes conditional research terms, not committed returns.';
+ let note=p.count?'Projected if all selected deals close and stabilize.':'Heart properties to build your deal plan.';if(deals.some(d=>saved(d)&&!d.archived&&d.researchHeadline))note+=' Includes conditional research terms, not committed returns.';if(deals.some(d=>saved(d)&&!d.archived&&d.ownerWorking))note+=' Includes saved owner working cases pending re-screen.';
  if(p.missing)note+=' '+p.missing+' '+(p.missing===1?'deal needs':'deals need')+' estimates; incomplete totals hidden.';
  if(p.archived)note+=' '+p.archived+' archived '+(p.archived===1?'favorite':'favorites')+' excluded.';
  if(Object.hasOwn(p,'remaining'))note+=' After refi: '+money(p.remaining)+' capital retained · '+(p.remaining===0?'full recovery':pct(p.retainedCoc)+' blended retained CoC')+'. No excess proceeds counted toward another deal.';
@@ -594,7 +685,7 @@ function call(method,...args){return new Promise((resolve,reject)=>{if(!window.g
 let toastTimer;
 function notify(message,error=false){const x=$('toast');x.textContent=message;x.classList.toggle('error',error);x.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>x.hidden=true,error?10000:3600);}
 function busy(v){state.busy=v;$('refresh').disabled=v;$('main').setAttribute('aria-busy',String(v));document.querySelectorAll('.status-select,.note-save,.heart').forEach(x=>x.disabled=v);}
-function payloadKey(d){return JSON.stringify([d.deals,d.bestIds,d.guidance,d.lastLog,d.ownerStates]);}
+function payloadKey(d){return JSON.stringify([d.deals,d.bestIds,d.guidance,d.rankedAt,d.lastLog,d.ownerStates]);}
 async function load(silent=false){
  if(state.busy||$('details').open)return;
  busy(true);
@@ -628,9 +719,25 @@ function areaLabel(d){
  b.setAttribute('aria-label','Filter by area: '+dealArea(d));b.title='Show '+dealArea(d)+' properties in this view';
  b.addEventListener('click',()=>chooseArea(dealArea(d)));return b;
 }
+function renderFocus(){
+ const node=$('decisionFocus'),top=groups().best[0],data=state.data;node.replaceChildren();node.hidden=!top;
+ if(!top)return;
+ const left=el('div'),copy=el('div','focus-copy'),button=el('button','btn primary','Analyze priority');
+ left.append(el('div','focus-k','Last-ranked priority'),el('strong','focus-address',top.address));
+ const source=top.ownerWorking?'Owner inputs changed; shortlist re-screen pending.':top.research?.risk||top.confidence||'Verify assumptions.';
+ copy.append(el('strong','',top.ownerWorking?'Review saved rent and occupancy':text(top.research?.next||top.next)),el('span','',source+' · Best ranked '+text(data.rankedAt||'date not recorded')+' · Sheet sync is not a listing check.'));
+ button.type='button';button.addEventListener('click',()=>openDetails(top.id));node.append(left,copy,button);
+}
+function payingLabel(d){
+ const count=d.residents;
+ if(!Number.isInteger(count)||count<=0)return 'Paying capacity not established';
+ const c=d.ownerWorking?null:d.researchHeadline?d.research?.caretaker:d.research?.primaryCase?.caretaker;
+ return count+' modeled paying'+(c===1?' + caretaker':c===0?' · no live-in':'');
+}
+
 function renderAll(){
  const d=state.data,g=groups();
- renderPlan(d.deals);
+ renderPlan(d.deals);renderFocus();
  ['best','motivated','pipeline','saved','archive'].forEach(k=>$('n'+k[0].toUpperCase()+k.slice(1)).textContent=g[k].length);
  $('lastRefresh').textContent='Synced '+d.refreshedAt;
  const log=d.lastLog;$('logDate').textContent=log?log.date+' · '+log.type:'No scan log yet';$('logResult').textContent=log?log.result:'—';$('logGaps').textContent=log?log.gaps:'';
@@ -694,19 +801,20 @@ function conciseDecision(d){
 function availabilityText(d){const value=(d.availability||'').trim();return !value||/^(unverified|unknown)$/i.test(value)?'Unverified':value==='Active'&&!d.checked?'Reported active':value;}
 function availabilityClass(d){return (d.availability||'').toLowerCase()==='active'?' active':/unverified|unknown|reported/i.test(availabilityText(d))?' uncertain':'';}
 function availabilityTitle(d){return 'Listing status: '+availabilityText(d)+(d.checked?' · Last status check: '+d.checked:' · Status check not recorded');}
-function cocLabel(d){return d.researchHeadline?'Scenario CoC':d.refi?'Post-refi CoC':'Est. CoC';}
+function cocLabel(d){return d.ownerWorking?(d.refi?'Working retained CoC':'Working CoC'):d.researchHeadline?'Scenario CoC':d.refi?'Post-refi CoC':'Est. CoC';}
 function cocDisplay(d){return d.refi&&typeof d.cashRemaining==='number'&&d.cashRemaining<=0?'Recovered':pct(d.coc);}
 function sellerSignals(d){const marker=' | Seller signals: ';const v=String(d.next||'').split(marker)[1];const a=Array.isArray(d.research?.signals)?d.research.signals.filter(x=>typeof x==='string'):[];if(v)a.push(...v.split(' | ')[0].split(', '));return [...new Set(a)].join(', ');}
 function motivationLabel(d){const node=el('span','secondary','Seller signals: '+sellerSignals(d));node.title=sellerSignals(d);return node;}
-function fundingLine(d){if(d.archived)return conciseDecision(d);if(d.researchHeadline)return 'Conditional: '+(d.funding||'Research case');if(/^pass\b/i.test(d.decision||''))return conciseDecision(d);return d.strategyWarning?'Strategy review needed':d.strategyName?(d.strategyStatus==='research'?'Investigate: ':'Pursue: ')+d.strategyName:d.funding||conciseDecision(d);}
+function fundingLine(d){if(d.archived)return conciseDecision(d);if(d.ownerWorking)return d.ownerInputError?'Owner inputs need review':d.rentInputBasis+' · re-screen pending';if(d.researchHeadline)return 'Conditional: '+(d.funding||'Research case');if(/^pass\b/i.test(d.decision||''))return conciseDecision(d);return d.strategyWarning?'Strategy review needed':d.strategyName?(d.strategyStatus==='research'?'Investigate: ':'Pursue: ')+d.strategyName:d.funding||conciseDecision(d);}
 function makeCard(d){
  const card=el('article','listing');card.append(makePhoto(d));const content=el('div','listing-content');
  const priceBlock=el('div','price-block'),price=el('div','price-line'),availability=el('div','listing-status'+availabilityClass(d),availabilityText(d));availability.title=availabilityTitle(d);price.append(el('div','ask-price',money(d.ask)),availability);priceBlock.append(price);
  const target=el('div','target-line',[d.target!==null&&d.target!==undefined&&d.target!==d.ask?'Target '+money(d.target):'',d.refi?'After refi: '+money(Math.max(0,d.cashRemaining))+' retained':''].filter(Boolean).join(' · '));target.title=target.textContent;priceBlock.append(target);content.append(priceBlock);
- const address=el('div','listing-address'),btn=el('button','address',d.address);btn.type='button';btn.title=d.address;btn.addEventListener('click',()=>openDetails(d.id));const meta=el('div','listing-meta',[d.city+(d.zip?' '+d.zip:''),n(d.beds)+' bd',n(d.baths)+' ba'].join(' · '));meta.title=meta.textContent;address.append(areaLabel(d),btn,meta);if(sellerSignals(d)){meta.textContent+=' · Motivated';meta.title+=' · '+sellerSignals(d);}if(d.researchHeadline){meta.textContent+=' · Conditional';meta.title+=' · '+(d.research?.risk||'Unverified scenario');}content.append(address);
- const returns=el('div','returns');returns.append(stat('Est. net / mo',money(d.cf),d.cf!==null&&d.cf<0),stat(cocLabel(d),cocDisplay(d),d.coc!==null&&d.coc<0));content.append(returns);
+ const address=el('div','listing-address'),btn=el('button','address',d.address);btn.type='button';btn.title=d.address;btn.addEventListener('click',()=>openDetails(d.id));const meta=el('div','listing-meta',[d.city+(d.zip?' '+d.zip:''),n(d.beds)+' bd',n(d.baths)+' ba'].join(' · '));meta.title=meta.textContent;address.append(areaLabel(d),btn,meta);if(sellerSignals(d)){meta.textContent+=' · Motivated';meta.title+=' · '+sellerSignals(d);}if(d.ownerWorking){meta.textContent+=' · Owner inputs';meta.title+=' · '+d.rentInputBasis;}else if(d.researchHeadline){meta.textContent+=' · Conditional';meta.title+=' · '+(d.research?.risk||'Unverified scenario');}const basis=el('div','listing-basis',payingLabel(d)+' · '+money(d.rent)+'/mo owner rent');basis.title=basis.textContent+' · '+d.rentInputBasis;address.append(basis);content.append(address);
+ const returns=el('div','returns');returns.append(stat(d.ownerWorking?'Working net / mo':'Est. net / mo',money(d.cf),d.cf!==null&&d.cf<0),stat(cocLabel(d),cocDisplay(d),d.coc!==null&&d.coc<0));content.append(returns);
  const costs=el('div','cost-row');costs.append(stat('Cash upfront',money(d.cash)),stat('Rehab',money(d.rehab)));content.append(costs);
  const verdict=el('div','card-verdict'+(/^pass\b/i.test(d.decision||'')?' blocked':''),fundingLine(d));verdict.title=[fundingLine(d),d.research?.risk,d.confidence,d.refi?'Capital remaining after refi: '+money(Math.max(0,d.cashRemaining)):null].filter(Boolean).join(' · ');content.append(verdict);
+ const cue=el('div','decision-cue'),cueText=d.ownerWorking?'Re-screen with saved rent and occupancy':text(d.research?.next||d.next);cue.append(el('strong','','Decision point'),el('span','',cueText));cue.title=cueText;content.append(cue);
  const actions=el('div','card-actions'),details=el('button','btn primary','Details');details.type='button';details.append(glyph('arrow'));details.lastChild.style.width='15px';details.lastChild.style.height='15px';details.setAttribute('aria-label','Details for '+d.address);details.addEventListener('click',()=>openDetails(d.id));actions.append(statusSelect(d),details);content.append(actions);card.append(content);return card;
 }
 function tableThumbnail(d){
@@ -950,9 +1058,44 @@ function decisionCalculator(start,funding){
  readExit=decisionFields(ef,[['arv','ARV',1],['exitLtv','Exit LTV %',100],['exitRate','Exit interest %',100],['exitTerm','Exit amortization years',1],['refiFees','Refinance fees',1],['payoff','Acquisition loan payoff',1]],{arv:start.arv,exitLtv:.75,exitRate:.075,exitTerm:30,refiFees:null,payoff:decisionMath(start)?.loan},update);
  exit.append(ef,eo);section.append(form,out,exit);update();return section;
 }
+function renderOwnerInputs(data){
+ const d=data.deal,o=d.ownerInputs,node=section('Rent & paying residents');
+ if(!d.ownerInputsEnabled){node.append(el('p','secondary','Persistent owner inputs are not installed. Use the what-if calculator below.'));return node;}
+ if(d.archived){node.append(el('p','secondary','Archived property; owner inputs retained.'));return node;}
+ const form=el('div','decision-fields'),make=(title,control)=>{const label=el('label','field');label.append(el('span','',title),control);control.setAttribute('aria-label',title);form.append(label);return control;};
+ const mode=make('Rent basis',el('select')),rent=make('Owner rent override / mo',el('input')),paying=make('Paying residents override',el('input')),source=make('Source / operator / date',el('input'));
+ [['auto','Calculated rent'],['operator_quote','Operator quote'],['owner_estimate','My estimate'],['signed_lease','Signed lease']].forEach(([v,t])=>mode.add(new Option(t,v)));
+ mode.value=o&&!o.invalid?o.mode:'auto';rent.type='number';rent.min='0';rent.max='1000000';rent.step='0.01';rent.placeholder='Blank = calculated';rent.value=o&&!o.invalid&&typeof o.amount==='number'?String(o.amount):'';
+ paying.type='number';paying.min='1';paying.max='100';paying.step='1';paying.placeholder=typeof d.modelPaying==='number'?String(d.modelPaying):'Use model count';paying.value=o&&!o.invalid&&Number.isInteger(o.paying)?String(o.paying):'';
+ source.maxLength=1000;source.placeholder='e.g. Brandon text, Nov 27';source.value=o&&!o.invalid?o.source:'';
+ const preview=el('p','secondary'),buttons=el('div','owner-input-actions'),save=el('button','btn primary','Save inputs'),reset=el('button','btn','Use calculated rent');save.type=reset.type='button';
+ const calc=()=>{const count=paying.value.trim()===''?d.modelPaying:Number(paying.value),rate=data.facts.gross,share=data.facts.share;return Number.isInteger(count)&&count>0&&typeof rate==='number'&&typeof share==='number'?count*rate*share:null;};
+ function redraw(){rent.disabled=mode.value==='auto';preview.textContent='Calculated alternative: '+money(calc())+'/mo. '+(mode.value==='auto'||rent.value.trim()===''?'This is the normal model.':'The saved amount replaces calculated owner rent, not gross resident revenue.');}
+ function payload(){const auto=mode.value==='auto'||rent.value.trim()==='';return {mode:auto?'auto':mode.value,amount:auto?null:Number(rent.value),paying:paying.value.trim()===''?null:Number(paying.value),source:auto?'':source.value};}
+ async function persist(forceAuto){
+  if(state.busy)return;
+  if(state.noteDraft&&state.noteDraft.element.value!==state.noteDraft.original){notify('Save your note before changing underwriting inputs.',true);return;}
+  if(forceAuto){mode.value='auto';rent.value='';source.value='';redraw();}
+  const next=payload();save.disabled=reset.disabled=true;busy(true);
+  try{
+   await call('setDealStatus',d.id,data.ownerInputsRaw||'',next,'underwriting');
+   state.data=await call('getDashboard');renderAll();const fresh=await call('getDealDetails',d.id);
+   if(state.detailId===d.id&&$('details').open)renderDetails(fresh);
+   notify('Inputs saved. Working returns refreshed; shortlist re-screen pending.');
+  }catch(e){notify(e.message,true);}
+  finally{save.disabled=reset.disabled=false;busy(false);}
+ }
+ mode.addEventListener('change',redraw);rent.addEventListener('input',redraw);paying.addEventListener('input',redraw);save.addEventListener('click',()=>persist(false));reset.addEventListener('click',()=>persist(true));buttons.append(save,reset);
+ node.append(el('p','secondary','Use calculated rent when no specific quote is available. Save a property-specific owner rent when the operator gives you a number. These inputs persist; the what-if calculator does not.'),form,preview,buttons);
+ if(o&&!o.invalid){node.append(el('p','secondary','Saved: '+d.rentInputBasis+' · '+text(o.updated_at.slice(0,10))+(o.source?' · '+o.source:'')));if(Array.isArray(o.history)&&o.history.length){const h=el('details','strategy-history');h.append(el('summary','','Prior inputs'));for(const prior of o.history.slice().reverse())h.append(el('p','secondary',text(prior.updated_at?.slice(0,10))+' · '+text(prior.mode)+' · '+(prior.amount===null?'Calculated':money(prior.amount))+' · '+text(prior.source)));node.append(h);}}
+ if(d.publishedEstimate){node.append(factGroup([['Last published rent',money(d.publishedEstimate.rent)],['Working owner rent',money(d.rent)],['Last published net / mo',money(d.publishedEstimate.cf)],['Working net / mo',money(d.cf)]]),el('p','secondary','The displayed working case is not a new validated shortlist ranking. Original published numbers remain intact.'));}
+ if(d.ownerInputError||d.ownerInputWarning)node.append(el('p','secondary',d.ownerInputError||d.ownerInputWarning));
+ redraw();return node;
+}
+
 function renderDecisionSection(data){
  const d=data.deal,f=data.facts,o=d.research,base=d.decisionInputs||{price:d.ask,rehab:d.rehab,closing:f.closing,rent:d.rent,taxes:f.taxes,insurance:f.insurance,other:f.other,reserve:f.reserve,ltv:f.ltv,rate:f.rate,term:30};
- const c=d.researchCase,proposal=c?.inputs||base,sc=section('Decision brief');
+ const c=d.researchCase,proposal=d.ownerCase?.inputs||c?.inputs||base,sc=section('Decision brief');
  if(o){sc.append(el('p','verdict',text(o.next)),el('p','secondary',text(o.risk)),el('p','secondary','Research '+text(o.date)+' · '+text(o.basis)));
   if(o.listing)sc.append(el('p','secondary',o.listing));
   if(sellerSignals(d))sc.append(el('p','secondary','Seller signals: '+sellerSignals(d)));
@@ -961,7 +1104,7 @@ function renderDecisionSection(data){
  }else sc.append(el('p','secondary','No property-specific decision research yet. Standard room count and terms are hypotheses, not operator commitments.'));
  const rows=[['At asking / stored rent',base]];
  if(typeof base.rent==='number'&&typeof f.gross==='number'&&typeof f.share==='number'&&typeof d.beds==='number'&&d.beds>1&&typeof d.decisionInputs?.rent==='number'&&Math.abs(base.rent-d.beds*f.gross*f.share)<1)rows.push(['One fewer paying resident',{...base,rent:Math.max(0,base.rent-f.gross*f.share)}]);
- if(c){rows.push(['Recent research case',proposal]);if(typeof o.rent==='number')rows.push(['Research rent at asking',{...proposal,price:d.ask}]);}
+ if(c){rows.push(['Recent scout research case',c.inputs]);if(typeof o.rent==='number')rows.push(['Research rent at asking',{...c.inputs,price:d.ask}]);}if(d.ownerCase?.inputs)rows.push(['Saved owner working case',d.ownerCase.inputs]);
  if(decisionMath(proposal)){rows.push(['All cash, same terms',{...proposal,ltv:0,rate:0}]);if(d.ask>=93750||proposal.price>=93750)rows.push(['80% DSCR illustration',{...proposal,ltv:.8,rate:.075}]);}
  sc.append(decisionScenarioTable(rows));
  const a=decisionMath(proposal);
@@ -987,8 +1130,8 @@ function renderDetails(data){
  const stats=el('div','detail-stats');[['Est. net / month',money(d.cf)],[cocLabel(d),cocDisplay(d)],['Cash upfront',money(d.cash)],['Rehab',money(d.rehab)]].forEach(([k,v])=>{const x=el('div');x.append(el('div','k',k),el('div','v',v));stats.append(x);});body.append(stats);
  if(d.refi)body.append(el('p','secondary','Capital remaining after refi: '+money(Math.max(0,d.cashRemaining))+' · Upfront CoC: '+pct(d.upfrontCoc)+(d.cashRemaining<0?' · Excess recovery: '+money(-d.cashRemaining):'')));
  body.append(el('p','verdict',text(d.confidence)),el('p','secondary','Availability: '+text(d.availability)+' · Last status check: '+text(d.checked)+' · Buy-ready gate: '+text(d.gate)));
- const next=el('div','next-move');next.append(el('h3','','Next move'),el('p','',text(d.research?.next||d.next)));body.append(next);
- body.append(renderDecisionSection(data),renderStrategySection(data),renderAlternativeSection(d));
+ const next=el('div','next-move');next.append(el('h3','','Next move'),el('p','',d.ownerWorking?'Re-screen with saved owner inputs; prior scout action: '+text(d.research?.next||d.next):text(d.research?.next||d.next)));body.append(next);
+ body.append(renderOwnerInputs(data),renderDecisionSection(data),renderStrategySection(data),renderAlternativeSection(d));
  const facts=section('Underwriting inputs');facts.append(el('p','secondary','Base purchase inputs below; selected financing scenarios may differ.'),factGroup([['Asking',money(d.ask)],['Recommended price',money(d.target)],['Bedrooms / baths',n(d.beds)+' / '+n(d.baths)],['Paying residents (displayed case)',n(d.residents)],['Owner rent (recommended)',money(d.rent)],['Gross / resident',money(f.gross)],['Owner share',pct(f.share)],['Closing + hold',money(f.closing)],['Total project cost',money(f.total)],['Taxes / year',money(f.taxes)],['Insurance / year',money(f.insurance)],['Other owner costs / mo',money(f.other)],['Reserve',pct(f.reserve)],['Purchase LTV',pct(f.ltv)],['Interest rate',pct(f.rate)],['Loan',money(f.loan)],['Debt / month',money(f.debt)],['Funding',text(d.funding)]]));body.append(facts);
  const ev=section('Evidence & open risks'),dl=el('dl','evidence'),labels={notes:'Scout notes',why:'Funding rationale',alternative:'Alternative',killer:'Deal killer',ask:'Ask evidence',rehab:'Rehab source',rent:'Rent source',photoReview:'Photo review',rentEvidence:'Rent evidence',seller:'Seller terms',rehabEvidence:'Rehab evidence',funding:'Funding evidence',legal:'Legal capacity'};Object.entries(data.evidence).forEach(([key,val])=>{if(val){const row=el('div');row.append(el('dt','',labels[key]||key),el('dd','',val));dl.append(row);}});if(dl.children.length)ev.append(dl);else ev.append(el('p','secondary','Evidence not yet recorded.'));body.append(ev);
  const notes=section('My note');notes.classList.add('note-area');const ta=el('textarea');ta.id='ownerNote';ta.setAttribute('aria-label','My note for '+d.address);ta.maxLength=4000;ta.placeholder='Questions to ask, an offer to consider, or your own assessment.';ta.value=data.ownerNote||'';state.noteDraft={id:d.id,original:ta.value,element:ta};const nr=el('div','note-actions'),help=el('span','',"Saved in the sheet's owner-status cell note; visible to people with sheet access."),save=el('button','btn primary note-save','Save note');save.type='button';save.disabled=state.busy;save.addEventListener('click',async()=>{if(state.busy)return;busy(true);try{const res=await call('saveDealNote',d.id,state.noteDraft.original,ta.value);state.noteDraft.original=res.note;notify('Note saved.');}catch(e){notify(e.message,true);}finally{busy(false);}});nr.append(help,save);notes.append(ta,nr);body.append(notes);

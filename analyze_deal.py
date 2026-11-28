@@ -31,6 +31,13 @@ def analyze(property_data, scenario, config):
     if beds is None and property_data.get("estimated_paying_beds") is not None:
         beds = property_data["estimated_paying_beds"]
         bed_basis = "estimated_capacity_unverified"
+    owner_input = property_data.get("owner_underwriting_inputs") if scenario.get("operator_model") is None else None
+    if owner_input and owner_input.get("paying") is not None:
+        requested = owner_input["paying"]
+        if type(requested) is not int or type(listed) is not int or not 1 <= requested <= listed or (type(property_data.get("legal_paying_beds")) is int and requested > property_data["legal_paying_beds"]):
+            return incomplete("owner_paying_capacity_needs_review")
+        beds = requested
+        bed_basis = "owner_reported_capacity_unverified"
     if type(beds) is not int or type(listed) is not int or not 1 <= beds <= listed:
         return incomplete("legal_paying_bed_count_unverified")
     operator = scenario.get("operator_model")
@@ -45,8 +52,12 @@ def analyze(property_data, scenario, config):
         if not number(scenario.get("resident_rate")) or not number(scenario.get("operator_share")) or not 0 < scenario["operator_share"] <= 1 or not scenario.get("operator_terms_source"):
             return incomplete("operator_terms_unverified")
     fixed = scenario.get("fixed_owner_rent")
+    source = scenario.get("rent_source")
+    if owner_input:
+        fixed = owner_input.get("amount") if owner_input["mode"] != "auto" else None
+        source = owner_input.get("source") or "Owner working assumption"
     if fixed is not None:
-        if not number(fixed) or not scenario.get("rent_source"):
+        if not number(fixed) or not source:
             return incomplete("fixed_rent_requires_source")
         owner_rent = fixed
         gross = None
@@ -113,6 +124,7 @@ def analyze(property_data, scenario, config):
         "closing_costs":scenario["closing_costs"], "holding_costs":scenario["holding_costs"],
         "other_upfront":scenario["other_upfront"],
         "operator_gross":gross, "owner_rent":round(owner_rent, 2), "rent_basis":rent_basis,
+        **({"owner_input_mode":owner_input["mode"],"owner_input_source":source,"owner_input_updated_at":owner_input["updated_at"]} if owner_input else {}),
         "monthly_reserve":round(reserve, 2), "monthly_other_expenses":round(monthly_expenses, 2),
         "monthly_taxes":scenario["monthly_taxes"],"monthly_insurance":scenario["monthly_insurance"],
         "monthly_other_costs":scenario["monthly_other_costs"],"reserve_rate":config["reserve_rate"],
