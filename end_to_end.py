@@ -75,7 +75,7 @@ def make_snapshot(deals,best,finance,read_at=None):
 def build(config,props,coverage,source,snapshot,scanned_at):
     as_of=date.fromisoformat(scanned_at[:10]);ids,owners=owner_snapshot(snapshot['deals_identity'],snapshot['deals_status'],snapshot['best'],snapshot['read_at'],scanned_at)
     props=[dict(p,owner_status=owners.get(property_key(p),'New')) for p in props]
-    result=run({'properties':props,'source_coverage':source,'run_auxiliary':False},config,as_of)
+    result=run({'properties':props,'source_coverage':source,'run_auxiliary':False,'owner_input_snapshot':snapshot},config,as_of)
     plan=plan_candidate_writes(result,config,snapshot,scanned_at)
     if not plan['ready']:raise ValueError(plan['reason'])
     plan_candidate_finance(plan,result,snapshot)
@@ -117,12 +117,15 @@ class GoogleSheets:
     @staticmethod
     def pad(rows,n,width):return [(list(r)+[None]*width)[:width] for r in rows]+[[None]*width for _ in range(max(0,n-len(rows)))]
     def snapshot(self):
-        # Read only the legacy grid unless the explicit extension has been installed.
-        deals=self.pad(self.values('Deals!A1:BS400','FORMULA'),400,71)
+        # Read the installed owner-input extension without assuming it exists on legacy sheets.
+        meta=http_json(self.base+'?'+urlencode({'fields':'sheets(properties(title,gridProperties(rowCount,columnCount))'}),self.token)
+        deal_grid=next((s["properties"]["gridProperties"] for s in meta.get("sheets",[]) if s["properties"]["title"]=="Deals"),{})
+        width=min(73,max(71,deal_grid.get("columnCount",71)))
+        end={71:"BS",72:"BT",73:"BU"}[width]
+        deals=self.pad(self.values('Deals!A1:'+end+'400','FORMULA'),400,width)
         best=self.pad(self.values("'BEST OPPORTUNITIES'!A4:P150"),147,16)
         finance=self.pad(self.values("'Financing Options'!A1:W200",'FORMULA'),200,23)
         sn=make_snapshot(deals,best,finance)
-        meta=http_json(self.base+'?'+urlencode({'fields':'sheets(properties(title,gridProperties(rowCount,columnCount))'}),self.token)
         options=next((s["properties"]["gridProperties"] for s in meta.get("sheets",[]) if s["properties"]["title"]=="Financing Options"),None)
         if options and options["columnCount"]>=WIDTH:
             rows=options["rowCount"]
