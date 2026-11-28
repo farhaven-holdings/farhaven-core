@@ -154,7 +154,7 @@ function ownerWorkingCase_(c,d,r,chosen,researchInputs){
 function occupancyWorkingCase_(c,d,r,chosen,researchInputs){
  const o=d.ownerInputs,finite=x=>typeof x==='number'&&Number.isFinite(x);
  const applies=!/conventional rental/i.test(str_(r[10]));
- d.occupancyPolicy=true;d.caretakerApplies=applies;d.modelCapacity=num_(r[6]);d.capacityInput=num_(r[73]);d.caretakerInput=typeof r[74]==='boolean'?r[74]:null;
+ d.occupancyPolicy=true;d.caretakerApplies=applies;d.legacyFixedRent=num_(r[19]);d.modelCapacity=num_(r[6]);d.capacityInput=num_(r[73]);d.caretakerInput=typeof r[74]==='boolean'?r[74]:null;
  d.capacity=applies?(d.capacityInput??d.modelCapacity):null;d.caretaker=applies&&d.caretakerInput!==false;
  const count=Number.isInteger(d.capacity)?Math.max(0,d.capacity-Number(d.caretaker)):null;
  const gross=num_(r[17]),share=num_(r[18]),normal=Number.isInteger(count)&&finite(gross)&&finite(share)&&share>=0&&share<=1?count*gross*share:null;
@@ -686,7 +686,7 @@ const el=(tag,cls,t)=>{const x=document.createElement(tag);if(cls)x.className=cl
 const safeUrl=v=>{try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null;}catch(e){return null;}};
 const saved=d=>d.saved===true;
 const getDeal=id=>state.data&&state.data.deals.find(d=>d.id===id);
-const best=()=>state.data?state.data.bestIds.map(getDeal).filter(d=>d&&!d.archived):[];
+const best=()=>state.data?state.data.bestIds.map(getDeal).filter(d=>d&&!d.archived&&(!d.occupancyPolicy||d.caretakerTargetsMet===true)):[];
 const groups=()=>({best:best(),motivated:state.data.deals.filter(d=>!d.archived&&sellerSignals(d)),pipeline:state.data.deals.filter(d=>!d.archived),saved:state.data.deals.filter(d=>saved(d)),archive:state.data.deals.filter(d=>d.archived)});
 // Selection follows explicit favorites (or the existing legacy favorite state).
 // Aggregate the stored, paired model numbers, not the visible filter results.
@@ -846,6 +846,7 @@ function stat(label,value,negative=false){
 }
 function conciseDecision(d){
  if(/^pass\b/i.test(d.decision||''))return /full.gut/i.test(d.decision)?'Pass · Full gut':'Pass';
+ if(d.occupancyPolicy&&typeof d.cf==='number'&&!d.caretakerTargetsMet)return 'Below targets';
  if(d.gate==='BUY READY')return 'Buy ready';
  if(/execution.risk/i.test(d.decision||''))return 'Execution risk';
  if(/qualifies.at.ask/i.test(d.decision||''))return 'Meets modeled targets';
@@ -861,7 +862,7 @@ function cocLabel(d){return d.ownerWorking?(d.refi?'Working retained CoC':'Worki
 function cocDisplay(d){return d.refi&&typeof d.cashRemaining==='number'&&d.cashRemaining<=0?'Recovered':pct(d.coc);}
 function sellerSignals(d){const marker=' | Seller signals: ';const v=String(d.next||'').split(marker)[1];const a=Array.isArray(d.research?.signals)?d.research.signals.filter(x=>typeof x==='string'):[];if(v)a.push(...v.split(' | ')[0].split(', '));return [...new Set(a)].join(', ');}
 function motivationLabel(d){const node=el('span','secondary','Seller signals: '+sellerSignals(d));node.title=sellerSignals(d);return node;}
-function fundingLine(d){if(d.archived)return conciseDecision(d);if(d.ownerWorking)return d.ownerInputError?'Owner inputs need review':d.rentInputBasis+' · re-screen pending';if(d.researchHeadline)return 'Conditional: '+(d.funding||'Research case');if(/^pass\b/i.test(d.decision||''))return conciseDecision(d);return d.strategyWarning?'Strategy review needed':d.strategyName?(d.strategyStatus==='research'?'Investigate: ':'Pursue: ')+d.strategyName:d.funding||conciseDecision(d);}
+function fundingLine(d){if(d.archived)return conciseDecision(d);if(d.occupancyPolicy&&typeof d.cf==='number'&&!d.caretakerTargetsMet)return 'Below targets at current occupancy';if(d.ownerWorking)return d.ownerInputError?'Owner inputs need review':d.rentInputBasis+' · re-screen pending';if(d.researchHeadline)return 'Conditional: '+(d.funding||'Research case');if(/^pass\b/i.test(d.decision||''))return conciseDecision(d);return d.strategyWarning?'Strategy review needed':d.strategyName?(d.strategyStatus==='research'?'Investigate: ':'Pursue: ')+d.strategyName:d.funding||conciseDecision(d);}
 function makeCard(d){
  const card=el('article','listing');card.append(makePhoto(d));const content=el('div','listing-content');
  const priceBlock=el('div','price-block'),price=el('div','price-line'),availability=el('div','listing-status'+availabilityClass(d),availabilityText(d));availability.title=availabilityTitle(d);price.append(el('div','ask-price',money(d.ask)),availability);priceBlock.append(price);
@@ -1120,20 +1121,20 @@ function renderOwnerInputs(data){
  const form=el('div','decision-fields'),make=(title,control)=>{const label=el('label','field');label.append(el('span','',title),control);control.setAttribute('aria-label',title);form.append(label);return control;};
  const mode=make('Rent basis',el('select')),rent=make('Owner rent override / mo',el('input')),paying=make(d.occupancyPolicy?'Total resident slots (incl. caretaker)':'Paying residents override',el('input')),source=make('Source / operator / date',el('input'));
  [['auto','Calculated rent'],['operator_quote','Operator quote'],['owner_estimate','My estimate'],['signed_lease','Signed lease']].forEach(([v,t])=>mode.add(new Option(t,v)));
- mode.value=o&&!o.invalid?o.mode:'auto';rent.type='number';rent.min='0';rent.max='1000000';rent.step='0.01';rent.placeholder='Blank = calculated';rent.value=o&&!o.invalid&&typeof o.amount==='number'?String(o.amount):'';
+ mode.value=o&&!o.invalid?o.mode:(d.occupancyPolicy&&typeof d.legacyFixedRent==='number'?'owner_estimate':'auto');rent.type='number';rent.min='0';rent.max='1000000';rent.step='0.01';rent.placeholder='Blank = calculated';rent.value=o&&!o.invalid&&typeof o.amount==='number'?String(o.amount):(!o&&d.occupancyPolicy&&typeof d.legacyFixedRent==='number'?String(d.legacyFixedRent):'');
  paying.type='number';paying.min='1';paying.max='100';paying.step='1';
  paying.placeholder=typeof (d.occupancyPolicy?d.modelCapacity:d.modelPaying)==='number'?String(d.occupancyPolicy?d.modelCapacity:d.modelPaying):'Use model count';
  paying.value=d.occupancyPolicy?(Number.isInteger(d.capacityInput)?String(d.capacityInput):''):(o&&!o.invalid&&Number.isInteger(o.paying)?String(o.paying):'');
  const caretaker=el('input');caretaker.type='checkbox';caretaker.checked=d.occupancyPolicy&&d.caretakerApplies&&d.caretaker;
- if(d.occupancyPolicy&&d.caretakerApplies){const toggle=el('label','field caretaker-toggle');toggle.append(el('span','','Live-in caretaker'),caretaker);caretaker.setAttribute('aria-label','Live-in caretaker');form.append(toggle);}
+ if(d.occupancyPolicy&&d.caretakerApplies){const toggle=el('label','field caretaker-toggle');toggle.style.cssText='display:flex;align-items:center;gap:10px;flex-direction:row;justify-content:space-between';caretaker.style.cssText='width:20px;height:20px;accent-color:var(--green);flex:none';toggle.append(el('span','','Live-in caretaker'),caretaker);caretaker.setAttribute('aria-label','Live-in caretaker');form.append(toggle);}
  if(d.occupancyPolicy&&!d.caretakerApplies){paying.disabled=true;caretaker.checked=false;}
- source.maxLength=1000;source.placeholder='e.g. Brandon text, Nov 27';source.value=o&&!o.invalid?o.source:'';
+ source.maxLength=1000;source.placeholder='e.g. Brandon text, Nov 27';source.value=o&&!o.invalid?o.source:(!o&&d.occupancyPolicy&&typeof d.legacyFixedRent==='number'?'Existing fixed owner rent; retained from master':'');
  const preview=el('p','secondary'),buttons=el('div','owner-input-actions'),save=el('button','btn primary','Save inputs'),reset=el('button','btn','Use calculated rent');save.type=reset.type='button';
  const slots=()=>paying.value.trim()===''?(d.occupancyPolicy?d.modelCapacity:d.modelPaying):Number(paying.value);
  const count=()=>Number.isInteger(slots())?Math.max(0,slots()-Number(d.occupancyPolicy&&caretaker.checked)):null;
  const calc=()=>{const n=count(),rate=data.facts.gross,share=data.facts.share;return Number.isInteger(n)&&n>=0&&typeof rate==='number'&&typeof share==='number'?n*rate*share:null;};
  function redraw(){rent.disabled=mode.value==='auto';preview.textContent=(d.occupancyPolicy&&d.caretakerApplies&&count()!==null?count()+' paying'+(caretaker.checked?' + 1 caretaker':' · no live-in')+' · ':'')+'Calculated owner rent: '+money(calc())+'/mo. '+(mode.value==='auto'||rent.value.trim()===''?'This is the normal model.':'Fixed owner rent stays unchanged; confirm the quote applies to this occupancy.');}
- function payload(){const auto=mode.value==='auto'||rent.value.trim()==='',v={mode:auto?'auto':mode.value,amount:auto?null:Number(rent.value),paying:paying.value.trim()===''?null:Number(paying.value),source:auto?'':source.value};if(d.occupancyPolicy){v.paying=Number.isInteger(count())&&count()>0?count():null;v.capacity=d.caretakerApplies&&paying.value.trim()!==''?Number(paying.value):null;v.caretaker=Boolean(d.caretakerApplies&&caretaker.checked);v.occupancyExpected={capacity:d.capacityInput,caretaker:d.caretakerInput};}return v;}
+ function payload(){const auto=mode.value==='auto'||rent.value.trim()==='',v={mode:auto?'auto':mode.value,amount:auto?null:Number(rent.value),paying:paying.value.trim()===''?null:Number(paying.value),source:auto?'':source.value};if(d.occupancyPolicy){v.paying=!auto&&o&&!o.invalid&&o.mode===v.mode&&o.amount===v.amount&&o.source===v.source?o.paying:(Number.isInteger(count())&&count()>0?count():null);v.capacity=d.caretakerApplies&&paying.value.trim()!==''?Number(paying.value):null;v.caretaker=Boolean(d.caretakerApplies&&caretaker.checked);v.occupancyExpected={capacity:d.capacityInput,caretaker:d.caretakerInput};}return v;}
  async function persist(forceAuto){
   if(state.busy)return;
   if(state.noteDraft&&state.noteDraft.element.value!==state.noteDraft.original){notify('Save your note before changing underwriting inputs.',true);return;}
