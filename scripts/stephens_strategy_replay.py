@@ -20,6 +20,9 @@ def replay():
            description="Substantial work and full cleanout; public records 3/1 vs advertised 4/2; no gallery review",
            listing_url="https://www.realestateone.com/MI/Macomb/Center%20Line/7594-Stephens-Center-Line-MI-48015/50225371-MIRM")
     p["source_url"]=p["listing_url"]
+    # Replay the explicitly discussed pre-policy four-paying-room scenario only.
+    # Current underwriting uses the default caretaker unless the owner opts out.
+    p["occupancy_inputs"]={"capacity":4,"caretaker":False}
     base=dict(price=85000,rehab=25000,closing_costs=2550,holding_costs=2000,other_upfront=0,
               monthly_taxes=252.83,monthly_insurance=191.67,monthly_other_costs=0,
               loan_amount=0,annual_interest_rate=0,loan_term_years=0)
