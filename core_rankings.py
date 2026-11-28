@@ -1,5 +1,6 @@
 """Complete deterministic screening ledger; shortlist is a view, never the dataset."""
 from filter_deals import property_key
+from seller_motivation import assess_motivation, rank_key
 from publication import arithmetic_ok
 from execution_risk import assess, stress, preference_key, rehab_tier, execution_adjusted
 
@@ -30,7 +31,7 @@ def candidate_ledger(rows,config):
         risk=row.get("execution_risk") or assess(p,config)
         if row["status"]=="candidate" and risk["promotion_blockers"]:
             stage="execution_risk_review"
-        ledger.append({"execution_risk":risk,"rehab_tier":rehab_tier(risk,best,config) if best else None,"disposition":risk["disposition"],"sensitivity":stress(best,config,risk) if best else {},
+        ledger.append({"seller_motivation":assess_motivation(p,config),"execution_risk":risk,"rehab_tier":rehab_tier(risk,best,config) if best else None,"disposition":risk["disposition"],"sensitivity":stress(best,config,risk) if best else {},
                        "execution_adjusted":execution_adjusted(best,risk,config) if best else {},
                        "status_evidence":p.get("status_evidence",[]),
                        "key":property_key(p),"address":p.get("address"),"city":p.get("city"),"zip":p.get("zip"),
@@ -49,7 +50,7 @@ def candidate_ledger(rows,config):
         risk=x["execution_risk"]; downside=x["sensitivity"]
         group=0 if x["stage"] in {"qualifies_at_ask","negotiation_review"} else order.get(x["stage"],7)
         if x["disposition"]=="PASS_FULL_GUT":group=8
-        return (group,tuple(-float(v) for v in preference_key(s,risk,config)) if s else (),x["key"] or "")
+        return (group,tuple(-float(v) for v in rank_key(preference_key(s,risk,config),x["seller_motivation"])) if s else (),x["key"] or "")
     ledger.sort(key=rank)
     for i,x in enumerate(ledger,1): x["rank"]=i
     return ledger
