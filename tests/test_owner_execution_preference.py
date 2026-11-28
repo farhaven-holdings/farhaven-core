@@ -47,7 +47,7 @@ class OwnerExecutionPreferenceTests(unittest.TestCase):
 
     def test_test_best_is_separate_and_filled(self):
         r=replay()
-        self.assertEqual(len(r["test_best_preview"]),5)
+        self.assertEqual(len(r["test_best_preview"]),2)  # One caretaker reduces historical research qualifiers.
         self.assertEqual(r["validated_counts"]["shortlisted"],0)
         self.assertTrue(all(not x["blocks"] for x in r["test_best_preview"]))
         self.assertNotIn("505 Forest St",[x["address"] for x in r["test_best_preview"]])
