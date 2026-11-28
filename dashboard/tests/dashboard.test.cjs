@@ -182,3 +182,31 @@ test('refinance uses fees and payoff without counting recovered cash twice',()=>
  const f=fake(),i={price:40000,rehab:5000,closing:3800,rent:1800,taxes:2208.24,insurance:1749.96,other:0,reserve:.1,ltv:0,rate:0,term:30,arv:110000,exitLtv:.75,refiFees:4000,exitRate:.075,exitTerm:30,payoff:0};
  const a=f.c.refinanceMath(i);assert.equal(a.exitLoan,82500);assert.equal(a.proceeds,78500);assert.equal(a.remaining,-29700);assert.equal(a.coc,null);assert.equal(f.c.refinanceMath({...i,refiFees:null}),null);
 });
+
+function installOwnerInputs(f){
+ f.cells.Deals[0][71]='Decision research (JSON)';f.cells.Deals[0][72]='Owner underwriting inputs (JSON)';
+ const r=f.cells.Deals[1];Object.assign(r,{8:4,15:10000,16:5000,17:2000,18:.4,20:3200,21:4000,22:2000,23:0,24:.1,25:.8,26:.075,72:''});
+ r[71]=JSON.stringify({v:1,date:'2026-11-28',basis:'Conditional',askBasis:120000,useForHeadline:true,price:110000,rent:2400,paying:3,caretaker:1});
+ return r;
+}
+test('owner quote, auto reset, count fallback, history and stable published ranking',()=>{
+ const f=fake(),r=installOwnerInputs(f),original=r.slice(0,72),before=f.c.getDashboard().deals[0],next={mode:'operator_quote',amount:3000,paying:3,source:'Operator text, Nov 27'};
+ f.c.setDealStatus('P1','',next,'underwriting');const raw=r[72],after=f.c.getDashboard().deals[0];
+ assert.equal(after.rent,3000);assert.ok(Math.abs(after.cf-before.cf-540)<.001);assert.equal(after.cash,before.cash);assert.equal(after.ownerWorking,true);assert.equal(after.gate,'OWNER INPUTS / RE-SCREEN REQUIRED');assert.equal(after.publishedEstimate.rent,2400);assert.equal(after.rank,before.rank);assert.deepEqual(r.slice(0,72),original);
+ assert.throws(()=>f.c.setDealStatus('P1','',next,'underwriting'),/changed/);
+ f.c.setDealStatus('P1',raw,{mode:'auto',amount:null,paying:4,source:''},'underwriting');let d=f.c.getDashboard().deals[0];assert.equal(d.rent,3200);assert.equal(d.residents,4);assert.equal(d.ownerInputs.history[0].amount,3000);
+ f.c.setDealStatus('P1',r[72],{mode:'auto',amount:null,paying:null,source:''},'underwriting');d=f.c.getDashboard().deals[0];assert.equal(d.rent,2400);assert.equal(d.residents,3);assert.equal(d.modelPaying,3);
+ assert.deepEqual(r.slice(0,72),original);assert.ok(f.writes.every(x=>x[0]==='Deals'&&x[1]===2&&x[2]===73));
+});
+test('owner input requires a source, rejects invalid numbers, unauthorized or missing schema',()=>{
+ const f=fake(),good={mode:'operator_quote',amount:3000,paying:3,source:'Operator text'};
+ assert.throws(()=>f.c.setDealStatus('P1','',good,'underwriting'),/not installed/);
+ const r=installOwnerInputs(f);
+ for(const next of [{...good,source:''},{...good,amount:-1},{...good,paying:3.5},{...good,mode:'auto'}])assert.throws(()=>f.c.setDealStatus('P1','',next,'underwriting'),/valid monthly/);
+ f.setEmail('other@example.com');assert.throws(()=>f.c.setDealStatus('P1','',good,'underwriting'),/Access denied/);assert.equal(f.writes.length,0);
+ f.setEmail('nikhil@farhavenholdings.com');r[72]='invalid';const d=f.c.getDashboard().deals[0];assert.equal(d.cf,null);assert.match(d.ownerInputError,/invalid/);
+});
+test('owner quote on selected refinance preserves peak and retained capital and recalculates cash flow',()=>{
+ const f=fake(),r=installOwnerInputs(f),x=extendStrategy(f);r[72]=JSON.stringify({v:1,mode:'owner_estimate',amount:3000,paying:3,source:'Sensitivity',updated_at:'2026-11-28T15:00:00Z'});
+ const d=f.c.getDashboard().deals[0];assert.equal(d.cash,120000);assert.equal(d.cashRemaining,23000);assert.ok(Math.abs(d.cf-x[16]-540)<.001);assert.ok(Math.abs(d.coc-d.cf*12/23000)<.00001);
+});
