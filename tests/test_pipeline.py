@@ -7,6 +7,8 @@ from analyze_deal import analyze
 from run import run
 
 CONFIG = json.loads((Path(__file__).resolve().parents[1] / "config.json").read_text())
+# Historical no-caretaker test scenarios explicitly retain their original assumption.
+CONFIG["default_live_in_caretaker"] = False
 TODAY = date(2026, 11, 26)
 
 def prop(**kw):
