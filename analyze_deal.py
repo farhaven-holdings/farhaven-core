@@ -54,7 +54,7 @@ def analyze(property_data, scenario, config):
             if type(total_slots) is not int or not 1 <= total_slots <= listed or total_slots > (property_data.get("legal_paying_beds") or listed):
                 return incomplete("owner_total_capacity_needs_review")
             bed_basis="owner_reported_capacity_unverified"
-        elif owner_input and owner_input.get("paying") is not None and default_caretaker:
+        elif not occupancy and owner_input and owner_input.get("paying") is not None and default_caretaker:
             # Existing saved paying counts were already net of a caretaker.
             total_slots=beds+int(caretaker)
             if total_slots>listed or total_slots>(property_data.get("legal_paying_beds") or listed):
