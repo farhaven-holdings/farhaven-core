@@ -120,8 +120,8 @@ class GoogleSheets:
         # Read the installed owner-input extension without assuming it exists on legacy sheets.
         meta=http_json(self.base+'?'+urlencode({'fields':'sheets(properties(title,gridProperties(rowCount,columnCount))'}),self.token)
         deal_grid=next((s["properties"]["gridProperties"] for s in meta.get("sheets",[]) if s["properties"]["title"]=="Deals"),{})
-        width=min(73,max(71,deal_grid.get("columnCount",71)))
-        end={71:"BS",72:"BT",73:"BU"}[width]
+        width=min(75,max(71,deal_grid.get("columnCount",71)))
+        end={71:"BS",72:"BT",73:"BU",74:"BV",75:"BW"}[width]
         deals=self.pad(self.values('Deals!A1:'+end+'400','FORMULA'),400,width)
         best=self.pad(self.values("'BEST OPPORTUNITIES'!A4:P150"),147,16)
         finance=self.pad(self.values("'Financing Options'!A1:W200",'FORMULA'),200,23)
