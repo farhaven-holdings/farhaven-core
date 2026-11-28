@@ -43,7 +43,7 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  });
  const dataUrl='data:text/html;charset=utf-8,'+encodeURIComponent(html);await page.goto(dataUrl);await page.getByText('3 of 3 properties').waitFor();
  await page.locator('#dealCards .listing').first().waitFor();assert.equal(await page.locator('#dealCards .listing').count(),3);
- const direct=async link=>{assert.equal(await link.getAttribute('href'),'https://example.com/property');assert.equal(await link.getAttribute('target'),'_blank');assert.equal(await link.getAttribute('rel'),'noopener noreferrer');const [popup]=await Promise.all([page.waitForEvent('popup'),link.click()]);await popup.waitForURL('https://example.com/property');await popup.close();assert.equal(await page.locator('#details').evaluate(d=>d.open),false);};
+ const direct=async link=>{assert.equal(await link.getAttribute('href'),'https://example.com/property');assert.equal(await link.getAttribute('target'),'_blank');assert.equal(await link.getAttribute('rel'),'noopener noreferrer');const [popup]=await Promise.all([page.context().waitForEvent('page'),link.click()]);await popup.waitForURL('https://example.com/property');await popup.close();assert.equal(await page.locator('#details').evaluate(d=>d.open),false);};
  await direct(page.locator('#dealCards .listing').first().locator('a.address'));await direct(page.locator('#dealCards .listing').first().locator('a.photo-open'));
  assert.equal(await page.locator('#dealCards .listing').nth(1).locator('button.address').count(),1,'missing listing URL must not invent a destination');
  assert.equal(await page.locator('#dealCards .listing').nth(2).locator('button.address').count(),1,'unsafe URL must not be linked');
