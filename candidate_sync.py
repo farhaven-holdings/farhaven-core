@@ -12,7 +12,7 @@ from seller_motivation import summary as motivation_summary
 from filter_deals import number, property_key
 from publication import arithmetic_ok, current_status, instant, https
 from watchlist_plan import owner_snapshot
-from watchlist_sync import at, populated, cell, digest, DEALS_EXPECTED, DEALS_FORMULA_COLUMNS, FINANCE_HEADER
+from watchlist_sync import at, populated, cell, digest, DEALS_EXPECTED, DEALS_FORMULA_COLUMNS, FINANCE_HEADER, occupancy_schema, linked_rent_formula
 from execution_risk import assess
 from datetime import date
 from listing_photos import valid_photo, photo_url, PHOTO_HEADER
@@ -221,7 +221,9 @@ def plan_candidate_finance(plan,result,snapshot):
            f"=D{i}*L{i}",f"=D{i}+E{i}+F{i}-N{i}",f"=IF(N{i}=0,0,IF(M{i}=0,N{i}/360,-PMT(M{i}/12,360,N{i})))",
            f"=G{i}-H{i}/12-I{i}/12-J{i}-G{i}*K{i}-P{i}",f'=IF(O{i}>0,Q{i}*12/O{i},"")',
            "Illustrative - confirm lender" if s["loan_amount"] else "Cash - verify funds","PRELIMINARY",selection,reason,x["listing_url"] or "Source URL unavailable"]
-        plan["updates"].extend(cell("Financing Options",i,c,v,formula=c in {14,15,16,17,18}) for c,v in enumerate(f,1))
+        if occupancy_schema(snapshot.get("deals_grid",[])) and s["operator_model"]=="independent_living_default":
+            f[6]=linked_rent_formula(i)
+        plan["updates"].extend(cell("Financing Options",i,c,v,formula=c in {14,15,16,17,18} or (c==7 and isinstance(v,str) and v.startswith("="))) for c,v in enumerate(f,1))
         expected.append({"row":i,"id":pid,"selection":selection,"cash":s["cash_invested"],"cf":s["net_monthly_cash_flow"],"coc":s["cash_on_cash"],"price":s["price"]})
     plan["expected_finance"]=expected
     plan_strategy_rows(plan,result,snapshot)
