@@ -141,6 +141,11 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
                 23:base["monthly_insurance"]*12,24:base["monthly_other_costs"],25:base["reserve_rate"],
                 26:base["loan_amount"]/base["price"],27:base["annual_interest_rate"],49:base["funding"]})
             modeled=True
+        if modeled and at(deals[0],74)=="Resident slots (before caretaker)" and at(deals[0],75)=="Live-in caretaker" and base["operator_model"]=="independent_living_default":
+            slots=base.get("resident_slots")
+            if slots is not None:
+                d[74]=slots if slots!=x.get("bedrooms") else ""
+                d[9]=f'=IF($A{i}="","",IF(ISNUMBER($BV{i}),MAX(0,$BV{i}-IF(AND(ISLOGICAL($BW{i}),NOT($BW{i})),0,1)),IF(ISNUMBER($G{i}),MAX(0,$G{i}-IF(AND(ISLOGICAL($BW{i}),NOT($BW{i})),0,1)),"")))'
         if existing:
             if not modeled:
                 retained.append({"key":key,"id":pid,"row":i,"owner_status":owner,"reason":"no safe comparable scenario"})
@@ -159,7 +164,7 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
                 continue
             d=changes
             refreshed.append({"key":key,"id":pid,"row":i,"owner_status":owner})
-        updates.extend(cell("Deals",i,c,v) for c,v in d.items())
+        updates.extend(cell("Deals",i,c,v,formula=isinstance(v,str) and v.startswith("=")) for c,v in d.items())
         expected.append({"id":pid,"key":key,"row":i,"owner_status":owner,"modeled":modeled,"existing":existing,
                          "cash":base["cash_invested"] if modeled else None,
                          "cf":base["net_monthly_cash_flow"] if modeled else None,
