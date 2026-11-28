@@ -151,6 +151,38 @@ function ownerWorkingCase_(c,d,r,chosen,researchInputs){
  }
  d.confidence='OWNER WORKING CASE — '+d.rentInputBasis+'; published shortlist has not been revalidated.';
 }
+function occupancyWorkingCase_(c,d,r,chosen,researchInputs){
+ const o=d.ownerInputs,finite=x=>typeof x==='number'&&Number.isFinite(x);
+ const applies=!/conventional rental/i.test(str_(r[10]));
+ d.occupancyPolicy=true;d.caretakerApplies=applies;d.modelCapacity=num_(r[6]);d.capacityInput=num_(r[73]);d.caretakerInput=typeof r[74]==='boolean'?r[74]:null;
+ d.capacity=applies?(d.capacityInput??d.modelCapacity):null;d.caretaker=applies&&d.caretakerInput!==false;
+ const count=Number.isInteger(d.capacity)?Math.max(0,d.capacity-Number(d.caretaker)):null;
+ const gross=num_(r[17]),share=num_(r[18]),normal=Number.isInteger(count)&&finite(gross)&&finite(share)&&share>=0&&share<=1?count*gross*share:null;
+ d.calculatedPaying=count;d.modelPaying=count;d.calculatedRent=normal;
+ const prior={price:d.target,rent:d.rent,cash:d.cash,cf:d.cf,coc:d.coc,residents:d.residents,refi:Boolean(d.refi)};
+ const inputs=chosen?purchaseScenario_(chosen):d.researchHeadline?researchInputs:legacyInputs_(c,d);
+ const fixed=num_(r[19]);
+ const rent=o&&!o.invalid?(o.mode==='auto'?normal:o.amount):fixed!==null?fixed:normal;
+ d.rentInputBasis=o&&!o.invalid?RENT_LABEL[o.mode]:fixed!==null?'Legacy fixed rent':'Calculated owner rent';
+ d.residents=count;d.rent=rent;
+ if(o&&!o.invalid)d.ownerWorking=true;
+ if(o?.invalid){d.rentInputBasis='Invalid saved input';d.ownerInputError='Saved rent input is invalid; review before relying on returns.';d.rent=null;d.cf=null;d.coc=null;return;}
+ if(applies&&Number.isInteger(d.capacity)&&Number.isInteger(d.beds)&&d.capacity>d.beds)d.ownerInputWarning='Selected capacity exceeds listed bedrooms; legal conversion and usable rooms must be verified.';
+ if(o&&!o.invalid&&o.mode!=='auto'&&Number.isInteger(o.paying)&&count!==null&&o.paying!==count)d.ownerInputWarning='Fixed rent preserved; confirm the operator quote still applies to this occupancy.';
+ if(!finite(rent)){d.cf=null;d.coc=null;if(applies)d.ownerInputError='Rent is not established; no reliable projected returns.';return;}
+ if(finite(prior.rent)&&Math.abs(prior.rent-rent)>.01)d.publishedEstimate=prior;
+ if(chosen&&refi_(chosen)){
+  const cf=chosen.cf+(rent-chosen.rent)*(1-chosen.reserve);
+  d.cf=cf;d.coc=chosen.remaining>0?cf*12/chosen.remaining:null;d.upfrontCoc=cf*12/chosen.cash;
+  d.ownerCase={rent:rent,cf:cf,coc:d.coc,cash:d.cash,refi:true};
+ }else{
+  const next=inputs?{...inputs,rent:rent}:null,a=decisionMath(next);
+  if(a){d.cf=a.net;d.coc=a.coc;d.cash=a.cash;d.ownerCase={inputs:next,...a};}
+  else if(!(finite(prior.rent)&&Math.abs(prior.rent-rent)<.01)){d.cf=null;d.coc=null;d.ownerInputError='Current financing inputs need reconciliation.';}
+ }
+ if(o&&!o.invalid&&d.ownerWorking)d.confidence='OWNER INPUTS — '+d.rentInputBasis+'; verify funding and usable capacity.';
+ d.caretakerTargetsMet=finite(d.cf)&&finite(d.coc)&&d.cf>=1000&&d.coc>=.30;
+}
 function saveUnderwritingInputs_(id,expected,next){
  requireOwner_();
  if(typeof expected!=='string'||!validOwnerInput_(next))throw new Error('Enter a valid monthly owner rent, paying count and source for a quote or signed lease.');
@@ -162,9 +194,18 @@ function saveUnderwritingInputs_(id,expected,next){
   const prior=parseOwnerInput_(raw),history=prior&&!prior.invalid?[...(Array.isArray(prior.history)?prior.history.slice(-4):[]),{mode:prior.mode,amount:prior.amount,paying:prior.paying,source:prior.source,updated_at:prior.updated_at}]:[];
   const record={v:1,mode:next.mode,amount:next.amount,paying:next.paying,source:next.source.trim(),updated_at:new Date().toISOString(),history};
   const value=JSON.stringify(record);
-  target.setValue(value);SpreadsheetApp.flush();
+  if(c.caretakerPolicy){
+   const oldCapacity=num_(entry.values[73]),oldCaretaker=typeof entry.values[74]==='boolean'?entry.values[74]:null;
+   if(!next.occupancyExpected||next.occupancyExpected.capacity!==oldCapacity||next.occupancyExpected.caretaker!==oldCaretaker)throw new Error('Occupancy changed. Reopen details before saving.');
+   if(next.capacity!==null&&(!Number.isInteger(next.capacity)||next.capacity<1||next.capacity>100))throw new Error('Enter a total resident capacity between 1 and 100.');
+   if(typeof next.caretaker!=='boolean')throw new Error('Select whether a live-in caretaker is needed.');
+   const slotCell=c.deals.getRange(entry.row,74),careCell=c.deals.getRange(entry.row,75);
+   if(slotCell.getFormula()||careCell.getFormula()||num_(slotCell.getValue())!==oldCapacity||(typeof careCell.getValue()==='boolean'?careCell.getValue():null)!==oldCaretaker)throw new Error('Occupancy cells changed. Reopen details.');
+   c.deals.getRange(entry.row,73,1,3).setValues([[value,next.capacity===null?'':next.capacity,next.caretaker]]);
+  }else target.setValue(value);
+  SpreadsheetApp.flush();
   const fresh=context_();
-  if(entry_(fresh,id).row!==entry.row||str_(entry_(fresh,id).values[72])!==value)throw new Error('Owner input readback mismatch. Reopen details before retrying.');
+  if(entry_(fresh,id).row!==entry.row||str_(entry_(fresh,id).values[72])!==value||(c.caretakerPolicy&&(num_(entry_(fresh,id).values[73])!==next.capacity||entry_(fresh,id).values[74]!==next.caretaker)))throw new Error('Owner input readback mismatch. Reopen details before retrying.');
   return {id:id,ownerInputs:record};
  });
 }
@@ -172,9 +213,9 @@ function saveUnderwritingInputs_(id,expected,next){
 function context_() {
   const book=SpreadsheetApp.openById(MASTER_ID);
   const deals=sheet_(book,'Deals'), best=sheet_(book,'BEST OPPORTUNITIES');
-  const width=Math.min(73,Math.max(71,deals.getLastColumn()));
+  const width=Math.min(75,Math.max(71,deals.getLastColumn()));
   const dv=values_(deals,width), bv=best.getRange(4,1,147,16).getValues();
-  header_(dv[0],SCHEMA.deals,'Deals');if(width>=72)header_(dv[0],{71:'Decision research (JSON)'},'Deals');if(width>=73)header_(dv[0],{72:OWNER_INPUT_HEADER},'Deals');header_(bv[0],SCHEMA.best,'BEST OPPORTUNITIES');
+  header_(dv[0],SCHEMA.deals,'Deals');if(width>=72)header_(dv[0],{71:'Decision research (JSON)'},'Deals');if(width>=73)header_(dv[0],{72:OWNER_INPUT_HEADER},'Deals');if(width===74)throw new Error('Incomplete occupancy schema');if(width>=75)header_(dv[0],{73:'Resident slots (before caretaker)',74:'Live-in caretaker'},'Deals');header_(bv[0],SCHEMA.best,'BEST OPPORTUNITIES');
   const dealMap=Object.create(null), bestMap=Object.create(null), bestIds=[];
   dv.slice(1).forEach(function(r,i){
     const id=str_(r[0]).trim();
@@ -190,7 +231,7 @@ function context_() {
     bestMap[id]={row:i+5,status:str_(r[1]).trim()};
     bestIds.push(id);
   });
-  return {book:book,deals:deals,best:best,dealMap:dealMap,bestMap:bestMap,bestIds:bestIds,ownerInputsEnabled:width>=73};
+  return {book:book,deals:deals,best:best,dealMap:dealMap,bestMap:bestMap,bestIds:bestIds,ownerInputsEnabled:width>=73,caretakerPolicy:width>=75};
 }
 function currentStatus_(c,id) {
   return owner_((c.bestMap[id] && c.bestMap[id].status) || c.dealMap[id].values[69]);
@@ -312,7 +353,7 @@ function rowModel_(c,id) {
     d.researchHeadline=true;d.confidence='CONDITIONAL RESEARCH — '+o.basis;d.gate='RESEARCH / NEEDS PROOF';
     if(typeof o.paying==='number')d.residents=o.paying;
   }
-  ownerWorkingCase_(c,d,r,chosen,inputs);
+  if(c.caretakerPolicy)occupancyWorkingCase_(c,d,r,chosen,inputs);else ownerWorkingCase_(c,d,r,chosen,inputs);
   return d;
 }
 function dashboard_(c) {
@@ -733,6 +774,7 @@ function renderFocus(){
 }
 function payingLabel(d){
  const count=d.residents;
+ if(d.occupancyPolicy){if(!d.caretakerApplies)return 'Conventional rental';if(Number.isInteger(count))return count+' paying'+(d.caretaker?' + 1 caretaker':' · no live-in');}
  if(!Number.isInteger(count)||count<=0)return 'Paying capacity not established';
  const c=d.ownerWorking?null:d.researchHeadline?d.research?.caretaker:d.research?.primaryCase?.caretaker;
  return count+' modeled paying'+(c===1?' + caretaker':c===0?' · no live-in':'');
@@ -1076,15 +1118,22 @@ function renderOwnerInputs(data){
  if(!d.ownerInputsEnabled){node.append(el('p','secondary','Persistent owner inputs are not installed. Use the what-if calculator below.'));return node;}
  if(d.archived){node.append(el('p','secondary','Archived property; owner inputs retained.'));return node;}
  const form=el('div','decision-fields'),make=(title,control)=>{const label=el('label','field');label.append(el('span','',title),control);control.setAttribute('aria-label',title);form.append(label);return control;};
- const mode=make('Rent basis',el('select')),rent=make('Owner rent override / mo',el('input')),paying=make('Paying residents override',el('input')),source=make('Source / operator / date',el('input'));
+ const mode=make('Rent basis',el('select')),rent=make('Owner rent override / mo',el('input')),paying=make(d.occupancyPolicy?'Total resident slots (incl. caretaker)':'Paying residents override',el('input')),source=make('Source / operator / date',el('input'));
  [['auto','Calculated rent'],['operator_quote','Operator quote'],['owner_estimate','My estimate'],['signed_lease','Signed lease']].forEach(([v,t])=>mode.add(new Option(t,v)));
  mode.value=o&&!o.invalid?o.mode:'auto';rent.type='number';rent.min='0';rent.max='1000000';rent.step='0.01';rent.placeholder='Blank = calculated';rent.value=o&&!o.invalid&&typeof o.amount==='number'?String(o.amount):'';
- paying.type='number';paying.min='1';paying.max='100';paying.step='1';paying.placeholder=typeof d.modelPaying==='number'?String(d.modelPaying):'Use model count';paying.value=o&&!o.invalid&&Number.isInteger(o.paying)?String(o.paying):'';
+ paying.type='number';paying.min='1';paying.max='100';paying.step='1';
+ paying.placeholder=typeof (d.occupancyPolicy?d.modelCapacity:d.modelPaying)==='number'?String(d.occupancyPolicy?d.modelCapacity:d.modelPaying):'Use model count';
+ paying.value=d.occupancyPolicy?(Number.isInteger(d.capacityInput)?String(d.capacityInput):''):(o&&!o.invalid&&Number.isInteger(o.paying)?String(o.paying):'');
+ const caretaker=el('input');caretaker.type='checkbox';caretaker.checked=d.occupancyPolicy&&d.caretakerApplies&&d.caretaker;
+ if(d.occupancyPolicy&&d.caretakerApplies){const toggle=el('label','field caretaker-toggle');toggle.append(el('span','','Live-in caretaker'),caretaker);caretaker.setAttribute('aria-label','Live-in caretaker');form.append(toggle);}
+ if(d.occupancyPolicy&&!d.caretakerApplies){paying.disabled=true;caretaker.checked=false;}
  source.maxLength=1000;source.placeholder='e.g. Brandon text, Nov 27';source.value=o&&!o.invalid?o.source:'';
  const preview=el('p','secondary'),buttons=el('div','owner-input-actions'),save=el('button','btn primary','Save inputs'),reset=el('button','btn','Use calculated rent');save.type=reset.type='button';
- const calc=()=>{const count=paying.value.trim()===''?d.modelPaying:Number(paying.value),rate=data.facts.gross,share=data.facts.share;return Number.isInteger(count)&&count>0&&typeof rate==='number'&&typeof share==='number'?count*rate*share:null;};
- function redraw(){rent.disabled=mode.value==='auto';preview.textContent='Calculated alternative: '+money(calc())+'/mo. '+(mode.value==='auto'||rent.value.trim()===''?'This is the normal model.':'The saved amount replaces calculated owner rent, not gross resident revenue.');}
- function payload(){const auto=mode.value==='auto'||rent.value.trim()==='';return {mode:auto?'auto':mode.value,amount:auto?null:Number(rent.value),paying:paying.value.trim()===''?null:Number(paying.value),source:auto?'':source.value};}
+ const slots=()=>paying.value.trim()===''?(d.occupancyPolicy?d.modelCapacity:d.modelPaying):Number(paying.value);
+ const count=()=>Number.isInteger(slots())?Math.max(0,slots()-Number(d.occupancyPolicy&&caretaker.checked)):null;
+ const calc=()=>{const n=count(),rate=data.facts.gross,share=data.facts.share;return Number.isInteger(n)&&n>=0&&typeof rate==='number'&&typeof share==='number'?n*rate*share:null;};
+ function redraw(){rent.disabled=mode.value==='auto';preview.textContent=(d.occupancyPolicy&&d.caretakerApplies&&count()!==null?count()+' paying'+(caretaker.checked?' + 1 caretaker':' · no live-in')+' · ':'')+'Calculated owner rent: '+money(calc())+'/mo. '+(mode.value==='auto'||rent.value.trim()===''?'This is the normal model.':'Fixed owner rent stays unchanged; confirm the quote applies to this occupancy.');}
+ function payload(){const auto=mode.value==='auto'||rent.value.trim()==='',v={mode:auto?'auto':mode.value,amount:auto?null:Number(rent.value),paying:paying.value.trim()===''?null:Number(paying.value),source:auto?'':source.value};if(d.occupancyPolicy){v.paying=Number.isInteger(count())&&count()>0?count():null;v.capacity=d.caretakerApplies&&paying.value.trim()!==''?Number(paying.value):null;v.caretaker=Boolean(d.caretakerApplies&&caretaker.checked);v.occupancyExpected={capacity:d.capacityInput,caretaker:d.caretakerInput};}return v;}
  async function persist(forceAuto){
   if(state.busy)return;
   if(state.noteDraft&&state.noteDraft.element.value!==state.noteDraft.original){notify('Save your note before changing underwriting inputs.',true);return;}
@@ -1098,8 +1147,8 @@ function renderOwnerInputs(data){
   }catch(e){notify(e.message,true);}
   finally{save.disabled=reset.disabled=false;busy(false);}
  }
- mode.addEventListener('change',redraw);rent.addEventListener('input',redraw);paying.addEventListener('input',redraw);save.addEventListener('click',()=>persist(false));reset.addEventListener('click',()=>persist(true));buttons.append(save,reset);
- node.append(el('p','secondary','Use calculated rent when no specific quote is available. Save a property-specific owner rent when the operator gives you a number. These inputs persist; the what-if calculator does not.'),form,preview,buttons);
+ mode.addEventListener('change',redraw);rent.addEventListener('input',redraw);paying.addEventListener('input',redraw);caretaker.addEventListener('change',redraw);save.addEventListener('click',()=>persist(false));reset.addEventListener('click',()=>persist(true));buttons.append(save,reset);
+ node.append(el('p','secondary',d.occupancyPolicy?'One live-in caretaker is assumed by default. Total slots includes the caretaker; uncheck only if the operator confirms no live-in is needed. A fixed owner-rent quote is not reduced again. These inputs persist.':'Use calculated rent when no specific quote is available. Save a property-specific owner rent when the operator gives you a number. These inputs persist; the what-if calculator does not.'),form,preview,buttons);
  if(o&&!o.invalid){node.append(el('p','secondary','Saved: '+d.rentInputBasis+' · '+text(o.updated_at.slice(0,10))+(o.source?' · '+o.source:'')));if(Array.isArray(o.history)&&o.history.length){const h=el('details','strategy-history');h.append(el('summary','','Prior inputs'));for(const prior of o.history.slice().reverse())h.append(el('p','secondary',text(prior.updated_at?.slice(0,10))+' · '+text(prior.mode)+' · '+(prior.amount===null?'Calculated':money(prior.amount))+' · '+text(prior.source)));node.append(h);}}
  if(d.publishedEstimate){node.append(factGroup([['Last published rent',money(d.publishedEstimate.rent)],['Working owner rent',money(d.rent)],['Last published net / mo',money(d.publishedEstimate.cf)],['Working net / mo',money(d.cf)]]),el('p','secondary','The displayed working case is not a new validated shortlist ranking. Original published numbers remain intact.'));}
  if(d.ownerInputError||d.ownerInputWarning)node.append(el('p','secondary',d.ownerInputError||d.ownerInputWarning));
@@ -1108,7 +1157,7 @@ function renderOwnerInputs(data){
 
 function renderDecisionSection(data){
  const d=data.deal,f=data.facts,o=d.research,base=d.decisionInputs||{price:d.ask,rehab:d.rehab,closing:f.closing,rent:d.rent,taxes:f.taxes,insurance:f.insurance,other:f.other,reserve:f.reserve,ltv:f.ltv,rate:f.rate,term:30};
- const c=d.researchCase,proposal=d.ownerCase?.inputs||c?.inputs||base,sc=section('Decision brief');
+ const c=d.researchCase,proposal=d.ownerCase?.inputs||(d.occupancyPolicy?{...base,rent:d.rent}:c?.inputs||base),sc=section('Decision brief');
  if(o){sc.append(el('p','verdict',text(o.next)),el('p','secondary',text(o.risk)),el('p','secondary','Research '+text(o.date)+' · '+text(o.basis)));
   if(o.listing)sc.append(el('p','secondary',o.listing));
   if(sellerSignals(d))sc.append(el('p','secondary','Seller signals: '+sellerSignals(d)));
@@ -1117,7 +1166,7 @@ function renderDecisionSection(data){
  }else sc.append(el('p','secondary','No property-specific decision research yet. Standard room count and terms are hypotheses, not operator commitments.'));
  const rows=[['At asking / stored rent',base]];
  if(typeof base.rent==='number'&&typeof f.gross==='number'&&typeof f.share==='number'&&typeof d.beds==='number'&&d.beds>1&&typeof d.decisionInputs?.rent==='number'&&Math.abs(base.rent-d.beds*f.gross*f.share)<1)rows.push(['One fewer paying resident',{...base,rent:Math.max(0,base.rent-f.gross*f.share)}]);
- if(c){rows.push(['Recent scout research case',c.inputs]);if(typeof o.rent==='number')rows.push(['Research rent at asking',{...c.inputs,price:d.ask}]);}if(d.ownerCase?.inputs)rows.push(['Saved owner working case',d.ownerCase.inputs]);
+ if(c){rows.push([d.occupancyPolicy?'Prior research scenario (original assumptions)':'Recent scout research case',c.inputs]);if(typeof o.rent==='number')rows.push(['Research rent at asking',{...c.inputs,price:d.ask}]);}if(d.ownerCase?.inputs)rows.push([d.occupancyPolicy?'Current occupancy / rent case':'Saved owner working case',d.ownerCase.inputs]);
  if(decisionMath(proposal)){rows.push(['All cash, same terms',{...proposal,ltv:0,rate:0}]);if(d.ask>=93750||proposal.price>=93750)rows.push(['80% DSCR illustration',{...proposal,ltv:.8,rate:.075}]);}
  sc.append(decisionScenarioTable(rows));
  const a=decisionMath(proposal);
