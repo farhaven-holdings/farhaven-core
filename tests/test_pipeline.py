@@ -110,3 +110,20 @@ class Regression(unittest.TestCase):
         r = run({"properties":[prop(scenarios=[scenario()]), prop(address="456 Test Ave", status="sold")]}, CONFIG, TODAY)
         self.assertEqual(r["discovery_counts"], {"candidate":1, "archived":1})
         self.assertEqual(r["qualification_counts"], {"qualified":1})
+
+
+    def test_caretaker_default_toggle_and_quote(self):
+        config = CONFIG | {"default_live_in_caretaker": True}
+        on = analyze(prop(), scenario(), config)
+        self.assertEqual((on["resident_slots"], on["paying_residents"], on["owner_rent"]), (5,4,2400))
+        off = analyze(prop(occupancy_inputs={"capacity": None, "caretaker": False}), scenario(), config)
+        self.assertEqual((off["paying_residents"],off["owner_rent"]), (5,3000))
+        self.assertAlmostEqual(off["net_monthly_cash_flow"]-on["net_monthly_cash_flow"],540)
+        fewer = analyze(prop(occupancy_inputs={"capacity":3,"caretaker":True}), scenario(), config)
+        self.assertEqual((fewer["resident_slots"],fewer["paying_residents"],fewer["owner_rent"]),(3,2,1200))
+        quote={"mode":"operator_quote","amount":2400,"paying":4,"source":"Operator feedback","updated_at":"2026-11-28T16:00:00Z"}
+        for checked in (True,False):
+            quoted=analyze(prop(owner_underwriting_inputs=quote,occupancy_inputs={"capacity":None,"caretaker":checked}),scenario(),config)
+            self.assertEqual(quoted["owner_rent"],2400)
+            self.assertEqual(quoted["paying_residents"],4 if checked else 5)
+        self.assertEqual(analyze(prop(owner_underwriting_inputs=quote),scenario(),config)["paying_residents"],4)
