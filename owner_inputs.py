@@ -93,4 +93,4 @@ def apply_snapshot(properties, snapshot):
     return result
 
 def has_override(row):
-    return (len(row) > 72 and row[72] not in (None, "")) or (len(row) > 74 and row[74] is False)
+    return (len(row) > 72 and row[72] not in (None, "")) or (len(row) > 73 and row[73] not in (None, "")) or (len(row) > 74 and row[74] is False)
