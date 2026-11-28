@@ -125,7 +125,7 @@ class Extensions(unittest.TestCase):
             subprocess.run([sys.executable,"run.py",str(src),"--as-of",TODAY.isoformat(),
                             "--output",str(dest)],check=True)
             result = json.loads(dest.read_text())
-            self.assertEqual(result["shortlist"][0]["scenario"]["owner_rent"],3000)
+            self.assertEqual(result["shortlist"][0]["scenario"]["owner_rent"],2400)
             self.assertEqual(result["config_version"],CONFIG["version"])
 
     def test_discount_outside_budget_not_automatic_shortlist(self):
