@@ -75,6 +75,9 @@ def plan_writes(result,config,snapshot,scanned_at):
         if pid in locations:
             row=locations[pid]
             old=deals[row-1]
+            # Owner inputs affect research only until the native formula mapping is reconciled.
+            if populated(at(old,73)):
+                return {"ready":False,"reason":"owner_underwriting_inputs_require_native_reconciliation","updates":[]}
             # Never replace a verified operator/lender/contractor underwriting with provisional numbers.
             if populated(at(old,20)) or any(at(old,col) in {"Written operator terms","Signed lease","Market rent verified","Contractor bid","Lender quote","Cash verified","Seller financing verified","Offer/terms confirmed"} for col in (62,63,64,65)):
                 return {"ready":False,"reason":"existing_verified_terms_need_explicit_reconciliation","updates":[]}
