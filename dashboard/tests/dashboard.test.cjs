@@ -159,3 +159,26 @@ test('geographic labels are explicit and independent of rent market',()=>{
  assert.equal(f.c.getDashboard().deals[0].area,'Macomb');assert.equal(f.c.getDealDetails('P1').deal.area,'Macomb');assert.equal(f.writes.length,0);
  f.cells.Deals[1][2]='Southfield';f.cells.Deals[1][3]='southfield_downriver';assert.equal(f.c.getDashboard().deals[0].area,'Oakland');
 });
+
+test('decision calculator handles cash, financed, caretaker and threshold sensitivities',()=>{
+ const f=fake(),i={price:159900,rehab:10000,closing:7097,rent:3200,taxes:6105.12,insurance:2400,other:0,reserve:.1,ltv:.8,rate:.075,term:30};
+ const a=f.c.decisionMath(i);assert.ok(Math.abs(a.cash-49077)<.01);assert.ok(Math.abs(a.net-1276.80)<.03);assert.ok(Math.abs(a.coc-.3122)<.0002);
+ const b=f.c.decisionMath({...i,rent:4000});assert.ok(Math.abs(b.net-a.net-720)<.001);
+ assert.equal(f.c.decisionMath({...i,taxes:null}),null);assert.equal(f.c.decisionMath({...i,ltv:1.1}),null);
+ const cash=f.c.decisionMath({...i,ltv:0,rate:0});assert.equal(cash.debt,0);assert.equal(cash.cash,176997);
+ const at=a.thresholds[0].price;assert.ok(f.c.decisionMath({...i,price:at}).coc>=.30);assert.ok(f.c.decisionMath({...i,price:at}).net>=1000);
+ assert.ok(f.c.decisionMath({...i,rent:a.thresholds[1].rent}).coc>=.35);
+});
+test('research headline uses paired current assumptions, preserves source row, owner status and shortlist',()=>{
+ const f=fake(),r=f.cells.Deals[1];
+ f.cells.Deals[0][71]='Decision research (JSON)';
+ Object.assign(r,{8:4,15:10000,16:5000,17:2000,18:.4,20:3200,21:4000,22:2000,23:0,24:.1,25:.8,26:.075});
+ r[71]=JSON.stringify({v:1,date:'2026-11-28',basis:'Conditional',askBasis:120000,useForHeadline:true,price:110000,rent:2400,paying:3,caretaker:1,signals:['price cut']});
+ const before=r.slice(),d=f.c.getDashboard().deals[0];assert.equal(d.researchHeadline,true);assert.equal(d.target,110000);assert.equal(d.residents,3);assert.equal(d.rent,2400);assert.equal(d.cash,37000);assert.equal(d.storedEstimate.cash,30000);assert.equal(d.ownerStatus,'Investigating');assert.equal(d.gate,'RESEARCH / NEEDS PROOF');assert.deepEqual(r,before);assert.equal(f.writes.length,0);
+ r[13]=125000;assert.equal(f.c.getDashboard().deals[0].researchHeadline,undefined);
+ r[13]=120000;r[71]='bad JSON';assert.equal(f.c.getDashboard().deals[0].research,null);
+});
+test('refinance uses fees and payoff without counting recovered cash twice',()=>{
+ const f=fake(),i={price:40000,rehab:5000,closing:3800,rent:1800,taxes:2208.24,insurance:1749.96,other:0,reserve:.1,ltv:0,rate:0,term:30,arv:110000,exitLtv:.75,refiFees:4000,exitRate:.075,exitTerm:30,payoff:0};
+ const a=f.c.refinanceMath(i);assert.equal(a.exitLoan,82500);assert.equal(a.proceeds,78500);assert.equal(a.remaining,-29700);assert.equal(a.coc,null);assert.equal(f.c.refinanceMath({...i,refiFees:null}),null);
+});
