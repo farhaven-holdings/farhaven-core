@@ -607,6 +607,9 @@ dialog[open]{animation:drawer-in .18s ease-out}@keyframes drawer-in{from{transfo
 header{background:#fff}.mast{border-bottom:1px solid var(--line)}.brand{font:750 21px/1 var(--sans);letter-spacing:-.04em;color:var(--ink)}.brand small{font-size:10px;letter-spacing:.11em;border-color:var(--line)}h1{font:750 clamp(29px,3vw,38px)/1.1 var(--sans);letter-spacing:-.045em}.hero{margin-bottom:18px}.plan-panel{background:#102641;color:white;border-color:#102641}.plan-head h2,.metric .v,.metric-return .v{color:white}.plan-head .plan-link{color:#c9dcff}.metric .k,.plan-note{color:#c2d0e1}.metric{border-color:#39536e}.plan-note{border-color:#39536e}.metric .v.negative,.metric-return .v.negative{color:#ffc0c8}.metric .v{letter-spacing:-.035em}.btn{border-color:var(--line)}.returns{background:var(--soft)}.cashflow,.area-label{color:var(--pine)}.listing-content{grid-template-rows:46px 80px 60px 44px 18px 48px 38px}.listing-basis{font-size:11px;font-weight:650;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}.decision-cue{font-size:11px;line-height:1.35;overflow:hidden;border-top:1px solid var(--line);padding-top:7px;min-width:0}.decision-cue strong{display:block;font-size:10px;letter-spacing:.035em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}.decision-cue span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.decision-focus{display:grid;grid-template-columns:minmax(170px,.6fr) minmax(0,2fr) auto;align-items:center;gap:12px;border:1px solid var(--line);border-radius:10px;background:white;padding:12px 16px;margin:0 0 14px}.decision-focus .focus-k{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}.decision-focus .focus-address{font-weight:750;font-size:15px;display:block;margin-top:4px}.decision-focus .focus-copy{min-width:0;font-size:12px;color:var(--muted);line-height:1.45}.decision-focus .focus-copy strong{display:block;color:var(--ink);font-size:13px;margin-bottom:3px}.decision-focus .btn{margin:0}.rank-tag{color:var(--ink)}.decision-fields input:disabled{opacity:.65}.section h3,.next-move h3{font-family:var(--sans);font-size:17px}.results-title h2{font-family:var(--sans);letter-spacing:-.04em}.listing-status.active{color:#127c60}.listing-status.uncertain{color:#90601c}.area-label{font-size:10px;letter-spacing:.07em}
 @media(max-width:730px){.decision-focus{grid-template-columns:1fr;gap:7px}.decision-focus .btn{justify-self:start}h1{font-size:30px}.listing-content{grid-template-rows:46px 80px 60px 44px 18px 48px 38px}}
 
+
+/* Direct listing links and separate analysis controls. */
+a.address.listing-link{color:var(--pine);text-decoration:none}a.address.listing-link:hover{text-decoration:underline}a.address.listing-link::after{content:' ↗';font-size:.8em}a.photo-open:focus-visible,button.photo-open:focus-visible{outline:3px solid var(--pine);outline-offset:-3px}.table-actions{display:grid;gap:5px;justify-items:start}.table-actions .btn{min-height:28px;padding:4px 9px}.map-action-buttons{display:flex;gap:5px;flex-shrink:0}.map-item-actions{flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -773,6 +776,17 @@ function syncDetailHeart(id){
 function imageSource(d){
  const v=d.photo||'';return safeUrl(v)&&/\.(?:jpe?g|png|webp|avif)(?:[?#].*)?$/i.test(v)?v:null;
 }
+// A direct, stored listing URL is the only external destination; no guessed search URL.
+function listingLink(d,cls,label,aria){
+ const url=safeUrl(d.url),node=el(url?'a':'button',cls,label);
+ if(url){node.href=url;node.target='_blank';node.rel='noopener noreferrer';node.classList.add('listing-link');node.title='Open original listing in a new tab';if(aria)node.setAttribute('aria-label',aria+' (opens in a new tab)');}
+ else{node.type='button';node.title='Listing link unavailable — open underwriting';node.setAttribute('aria-label',aria?'View underwriting for '+d.address:d.address);node.addEventListener('click',()=>openDetails(d.id));}
+ return node;
+}
+function detailsButton(d,cls='btn small'){
+ const b=el('button',cls,'Details');b.type='button';b.setAttribute('aria-label','Details for '+d.address);b.addEventListener('click',()=>openDetails(d.id));return b;
+}
+
 function makePhoto(d){
  const stage=el('div','photo-stage'),fallback=el('div','photo-fallback');fallback.append(glyph('house'),el('span','','Photo unavailable'));
  const url=imageSource(d);
@@ -780,7 +794,7 @@ function makePhoto(d){
  stage.append(fallback);
  if(url){fallback.hidden=true;const img=el('img');img.alt='Listing photo of '+d.address;img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.addEventListener('error',missing,{once:true});img.src=url;stage.append(img,el('span','photo-credit','Listing photo'));}
  else missing();
- const open=el('button','photo-open');open.type='button';open.setAttribute('aria-label','View underwriting for '+d.address);open.addEventListener('click',()=>openDetails(d.id));stage.append(open);
+ stage.append(listingLink(d,'photo-open','','Open listing for '+d.address));
  if(d.rank!==null&&d.rank!==undefined)stage.append(el('span','rank-tag','#'+d.rank+' · Scout'));
  stage.append(makeHeart(d));
  return stage;
@@ -810,18 +824,18 @@ function makeCard(d){
  const card=el('article','listing');card.append(makePhoto(d));const content=el('div','listing-content');
  const priceBlock=el('div','price-block'),price=el('div','price-line'),availability=el('div','listing-status'+availabilityClass(d),availabilityText(d));availability.title=availabilityTitle(d);price.append(el('div','ask-price',money(d.ask)),availability);priceBlock.append(price);
  const target=el('div','target-line',[d.target!==null&&d.target!==undefined&&d.target!==d.ask?'Target '+money(d.target):'',d.refi?'After refi: '+money(Math.max(0,d.cashRemaining))+' retained':''].filter(Boolean).join(' · '));target.title=target.textContent;priceBlock.append(target);content.append(priceBlock);
- const address=el('div','listing-address'),btn=el('button','address',d.address);btn.type='button';btn.title=d.address;btn.addEventListener('click',()=>openDetails(d.id));const meta=el('div','listing-meta',[d.city+(d.zip?' '+d.zip:''),n(d.beds)+' bd',n(d.baths)+' ba'].join(' · '));meta.title=meta.textContent;address.append(areaLabel(d),btn,meta);if(sellerSignals(d)){meta.textContent+=' · Motivated';meta.title+=' · '+sellerSignals(d);}if(d.ownerWorking){meta.textContent+=' · Owner inputs';meta.title+=' · '+d.rentInputBasis;}else if(d.researchHeadline){meta.textContent+=' · Conditional';meta.title+=' · '+(d.research?.risk||'Unverified scenario');}const basis=el('div','listing-basis',payingLabel(d)+' · '+money(d.rent)+'/mo owner rent');basis.title=basis.textContent+' · '+d.rentInputBasis;address.append(basis);content.append(address);
+ const address=el('div','listing-address'),btn=listingLink(d,'address',d.address);const meta=el('div','listing-meta',[d.city+(d.zip?' '+d.zip:''),n(d.beds)+' bd',n(d.baths)+' ba'].join(' · '));meta.title=meta.textContent;address.append(areaLabel(d),btn,meta);if(sellerSignals(d)){meta.textContent+=' · Motivated';meta.title+=' · '+sellerSignals(d);}if(d.ownerWorking){meta.textContent+=' · Owner inputs';meta.title+=' · '+d.rentInputBasis;}else if(d.researchHeadline){meta.textContent+=' · Conditional';meta.title+=' · '+(d.research?.risk||'Unverified scenario');}const basis=el('div','listing-basis',payingLabel(d)+' · '+money(d.rent)+'/mo owner rent');basis.title=basis.textContent+' · '+d.rentInputBasis;address.append(basis);content.append(address);
  const returns=el('div','returns');returns.append(stat(d.ownerWorking?'Working net / mo':'Est. net / mo',money(d.cf),d.cf!==null&&d.cf<0),stat(cocLabel(d),cocDisplay(d),d.coc!==null&&d.coc<0));content.append(returns);
  const costs=el('div','cost-row');costs.append(stat('Cash upfront',money(d.cash)),stat('Rehab',money(d.rehab)));content.append(costs);
  const verdict=el('div','card-verdict'+(/^pass\b/i.test(d.decision||'')?' blocked':''),fundingLine(d));verdict.title=[fundingLine(d),d.research?.risk,d.confidence,d.refi?'Capital remaining after refi: '+money(Math.max(0,d.cashRemaining)):null].filter(Boolean).join(' · ');content.append(verdict);
  const cue=el('div','decision-cue'),cueText=d.ownerWorking?'Re-screen with saved rent and occupancy':text(d.research?.next||d.next);cue.append(el('strong','','Decision point'),el('span','',cueText));cue.title=cueText;content.append(cue);
- const actions=el('div','card-actions'),details=el('button','btn primary','Details');details.type='button';details.append(glyph('arrow'));details.lastChild.style.width='15px';details.lastChild.style.height='15px';details.setAttribute('aria-label','Details for '+d.address);details.addEventListener('click',()=>openDetails(d.id));actions.append(statusSelect(d),details);content.append(actions);card.append(content);return card;
+ const actions=el('div','card-actions'),details=detailsButton(d,'btn primary');details.append(glyph('arrow'));details.lastChild.style.width='15px';details.lastChild.style.height='15px';actions.append(statusSelect(d),details);content.append(actions);card.append(content);return card;
 }
 function tableThumbnail(d){
  const frame=el('div','table-photo-frame'),fallback=el('div','thumb-fallback');fallback.append(glyph('house'));fallback.setAttribute('role','img');fallback.setAttribute('aria-label','Photo unavailable');fallback.title='Photo unavailable';frame.append(fallback);
  const url=imageSource(d);
  if(url){const img=el('img','table-photo');img.alt='Listing photo of '+d.address;img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';fallback.hidden=true;img.addEventListener('error',()=>{img.remove();fallback.hidden=false;},{once:true});img.src=url;frame.append(img);}
- return frame;
+ frame.append(listingLink(d,'photo-open','','Open listing for '+d.address));return frame;
 }
 function renderRows(){
  if(!state.data)return;
@@ -837,12 +851,12 @@ function renderRows(){
  if(cardView)rows.forEach(d=>cards.append(makeCard(d)));
  else if(!mapView)rows.forEach(d=>{
   const tr=el('tr');tr.append(el('td','rank',d.rank??'—'));
-  const addr=el('td','address-cell'),btn=el('button','address',d.address);btn.type='button';btn.title=d.address;btn.addEventListener('click',()=>openDetails(d.id));const title=el('div','table-title'),meta=el('div','secondary',d.city+' · '+n(d.beds)+' bd / '+n(d.baths)+' ba'),availability=el('div','secondary',availabilityText(d));meta.title=meta.textContent;availability.title=availabilityTitle(d);title.append(areaLabel(d),btn,meta,availability);if(sellerSignals(d))title.append(motivationLabel(d));const wrap=el('div','table-address');wrap.append(tableThumbnail(d),title,makeHeart(d,true));addr.append(wrap);tr.append(addr);
+  const addr=el('td','address-cell'),btn=listingLink(d,'address',d.address);const title=el('div','table-title'),meta=el('div','secondary',d.city+' · '+n(d.beds)+' bd / '+n(d.baths)+' ba'),availability=el('div','secondary',availabilityText(d));meta.title=meta.textContent;availability.title=availabilityTitle(d);title.append(areaLabel(d),btn,meta,availability);if(sellerSignals(d))title.append(motivationLabel(d));const wrap=el('div','table-address');wrap.append(tableThumbnail(d),title,makeHeart(d,true));addr.append(wrap);tr.append(addr);
   const price=el('td','num',money(d.ask));if(d.target!==null&&d.target!==d.ask)price.append(el('div','secondary','Target '+money(d.target)));const capital=el('td','num',money(d.cash)),returnCell=el('td','num',cocDisplay(d));
   if(d.refi){capital.append(el('div','secondary','Retained '+money(Math.max(0,d.cashRemaining))));returnCell.append(el('div','secondary','Post-refi'));}
   tr.append(price,el('td','num',money(d.rehab)),capital,el('td','num cashflow'+(d.cf!==null&&d.cf<0?' negative':''),money(d.cf)),returnCell);
   const decision=el('td','verdict',fundingLine(d)||'Needs review');if(d.checked)decision.append(el('div','secondary','Checked '+d.checked));tr.append(decision);
-  const own=el('td');own.append(statusSelect(d));tr.append(own);tbody.append(tr);
+  const own=el('td'),actions=el('div','table-actions');actions.append(statusSelect(d),detailsButton(d));own.append(actions);tr.append(own);tbody.append(tr);
  });
  const empty=$('empty');empty.hidden=rows.length>0;if(!rows.length)empty.replaceChildren(el('strong','','No matching properties'),el('div','','Reset filters or switch views.'));
 }
@@ -873,13 +887,12 @@ function mapList(){
  const m=state.map,container=$('mapList'),scroll=container.scrollTop;container.replaceChildren();
  for(const d of m.rows){
   const item=el('article','map-item'+(m.selected===d.id?' selected':''));item.dataset.mapId=d.id;
-  const thumb=tableThumbnail(d),title=el('div','table-title'),address=el('button','address',d.address);
-  address.type='button';address.title=d.address;address.setAttribute('aria-label','Show '+d.address+' on map');address.setAttribute('aria-pressed',String(m.selected===d.id));address.addEventListener('click',()=>selectMapDeal(d.id,false));
+  const thumb=tableThumbnail(d),title=el('div','table-title'),address=listingLink(d,'address',d.address);
   const meta=el('div','secondary',[d.city,n(d.beds)+' bd',n(d.baths)+' ba'].join(' · '));meta.title=meta.textContent;
   const availability=el('div','secondary',availabilityText(d));availability.title=availabilityTitle(d);title.append(areaLabel(d),address,meta,availability);if(sellerSignals(d))title.append(motivationLabel(d));if(d.strategyName)title.append(el('div','secondary',fundingLine(d)));item.append(thumb,title,makeHeart(d,true));
   const stats=el('div','map-inline-stats');[['Ask',money(d.ask)],['Est. net / mo',money(d.cf)],[cocLabel(d),cocDisplay(d)],['Upfront cash',money(d.cash)],['Rehab',money(d.rehab)]].forEach(([label,val],i)=>{if(i===0)return;const cell=el('div');cell.append(el('small','',label),el('strong',i===1||i===2?'key':'',val));stats.append(cell);});
   const controls=el('div','map-item-actions'),caption=el('span','location-status',money(d.ask)+' · '+d.ownerStatus+' · '+(validPoint(pointFor(d))?'Location matched':knownLocation(d)?'Unmapped':'Location pending'));
-  const details=el('button','btn small','Details');details.type='button';details.setAttribute('aria-label','Details for '+d.address);details.addEventListener('click',()=>openDetails(d.id));controls.append(caption,details);item.append(stats,controls);container.append(item);
+  const locate=el('button','btn small','Locate');locate.type='button';locate.setAttribute('aria-label','Show '+d.address+' on map');locate.setAttribute('aria-pressed',String(m.selected===d.id));locate.disabled=!validPoint(pointFor(d));locate.addEventListener('click',()=>selectMapDeal(d.id,false));const actions=el('div','map-action-buttons');actions.append(locate,detailsButton(d));controls.append(caption,actions);item.append(stats,controls);container.append(item);
  }
  container.scrollTop=scroll;
 }
