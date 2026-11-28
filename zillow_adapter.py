@@ -35,7 +35,7 @@ def normalize_search(payload, checked_on, active_filter=False):
                            "description":r.get("description") if isinstance(r.get("description"),str) else None,
                            "listing_type":r.get("listingType") or r.get("listingSubType"),
                            "listing_terms":r.get("listingTerms"),
-                           "days_on_market":r.get("daysOnMarket"),
+                           "days_on_market":r.get("daysOnMarket") if r.get("daysOnMarket") is not None else r.get("daysOnZillow"),
                            "condition_source":url,
                            "availability_requires_verification":True}
         photo=provider_photo(r,p,checked_on)

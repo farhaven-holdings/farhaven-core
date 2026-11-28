@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-26.v17",
+  "version": "2026-11-28.v18",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -339,5 +339,83 @@
       "major": 0.25
     },
     "basis": "Provisional sensitivity, not measured probability or contractor schedule. Max(condition floor, rehab / dollars per month), capped at 12 months. Reserve 50% of high-to-base rehab gap or minimum percentage, whichever is greater. Pre-rent carry uses debt plus fixed owner costs; credit only separately itemized holding budget already counted in cash. Rank stabilized qualifiers by first-year cash distributions / adjusted cash at risk; full gut remains hard PASS."
+  },
+  "seller_motivation": {
+    "keywords": [
+      "motivated",
+      "must sell",
+      "make an offer",
+      "bring all offers",
+      "quick closing",
+      "seller financing",
+      "owner financing",
+      "seller carry",
+      "land contract",
+      "assumable",
+      "price reduced",
+      "back on market",
+      "estate sale",
+      "short sale",
+      "relocation"
+    ],
+    "categories": {
+      "urgency": [
+        "motivated",
+        "must sell",
+        "make an offer",
+        "bring all offers",
+        "quick closing",
+        "relocation"
+      ],
+      "financing": [
+        "seller financing",
+        "owner financing",
+        "seller carry",
+        "land contract",
+        "assumable"
+      ],
+      "history": [
+        "price reduced",
+        "back on market",
+        "estate sale"
+      ],
+      "constraint": [
+        "short sale"
+      ]
+    },
+    "discovery_caps": {
+      "detroit": {
+        "3": 65000,
+        "4": 90000,
+        "5": 115000,
+        "6": 150000
+      },
+      "macomb": {
+        "3": 100000,
+        "4": 155000,
+        "5": 200000,
+        "6": 240000
+      },
+      "eastpointe": {
+        "3": 100000,
+        "4": 155000,
+        "5": 200000,
+        "6": 240000
+      },
+      "southfield_downriver": {
+        "3": 155000,
+        "4": 210000,
+        "5": 270000
+      }
+    },
+    "long_dom_days": 90,
+    "category_bonus": {
+      "urgency": 0.005,
+      "financing": 0.01,
+      "history": 0.01,
+      "constraint": 0
+    },
+    "max_rank_bonus": 0.02,
+    "note": "Provisional ranking preference only, not financial return or probability; no changes to $10k unaccepted discount limit, funding, full-gut, legal capacity or publication rules."
   }
 }

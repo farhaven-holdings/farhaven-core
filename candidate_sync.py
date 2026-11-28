@@ -7,6 +7,7 @@ Only engine-owned preliminary records can refresh; linked BEST rows and
 manual/verified records are protected. No changes to BEST or emails in this phase.
 """
 import hashlib
+from seller_motivation import summary as motivation_summary
 from filter_deals import number, property_key
 from publication import arithmetic_ok, current_status, instant, https
 from watchlist_plan import owner_snapshot
@@ -102,6 +103,8 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
                 "pending":"Pending","under_contract":"Under Contract"}.get(evidence["status"],"Unverified")
         owner=owners[key] if existing else x["owner_status"] if x["owner_status"] in {"New","Interested","Investigating","Offer Sent","Under Contract","Hold","Pass","Closed","Owned"} else "New"
         next_move="Core rank "+str(x["rank"])+" | "+x["stage"].replace("_"," ")+" | "+x["discovery_reason"]
+        motivation=motivation_summary(x.get("seller_motivation",{}))
+        if motivation:next_move+=" | Seller signals: "+motivation
         best=x["best_scenario"];base=x["asking_price_scenario"]
         risk=x.get("execution_risk",{})
         adjusted=x.get("execution_adjusted",{})
