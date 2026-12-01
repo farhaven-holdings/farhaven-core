@@ -5,7 +5,8 @@ is never used as voucher rent. All cash and cash-funded BRRRR are compared; an
 explicit bridge quote additionally enables bridge-funded BRRRR.
 """
 import math
-from datetime import date
+from datetime import date, datetime, time, timezone
+from publication import current_status
 from filter_deals import property_key
 
 VERSION = "section8-v1.0"
@@ -44,7 +45,7 @@ def costs(e, policy, stress, refi, lender=None):
     months = policy["stress_rent_months"] if stress else policy["base_rent_months"]
     if refi:
         months = max(months, lender["seasoning_months"]) + (policy["stress_refi_months"] if stress else policy["base_refi_months"])
-    hold = e["monthly_hold"] * months * fee_factor
+    hold = max(e["monthly_hold"], tax+ins+e["monthly_other"]) * months * fee_factor
     reserve = policy["stress_reserve"] if stress else policy["base_reserve"]
     noi = rent * (1-reserve) - tax - ins - e["monthly_other"]
     return dict(rent=rent, rehab=rehab, taxes=tax, insurance=ins, closing=closing,
@@ -54,7 +55,7 @@ def lender_valid(l):
     keys = ("minimum_loan","maximum_loan","minimum_value","ltv","rate","term_years","dscr","seasoning_months")
     return (isinstance(l,dict) and all(numeric(l.get(k)) for k in keys)
             and 0 < l["minimum_loan"] <= l["maximum_loan"] and 0 < l["ltv"] <= 1
-            and 0 <= l["rate"] < 0.9 and l["term_years"] > 0 and l["dscr"] > 0
+            and 0 <= l["rate"] <= .30 and 0 < l["term_years"] <= 40 and l["dscr"] > 0
             and present(l.get("source")))
 
 def bridge_valid(b):
@@ -153,7 +154,7 @@ def rank_key(case):
     return (case["strategy"]!="all_cash", -max(0,s["retained"]) if case["strategy"]!="all_cash" else s["coc"],
             s["net_cf"], -s["peak_cash"])
 
-def screen(p,e,policy,as_of):
+def screen(p,e,policy,as_of,scanned_at=None):
     ask=p.get("asking_price")
     result={"version":VERSION,"as_of":as_of.isoformat(),"property_key":property_key(p),
             "ask_basis":ask,"address":p.get("address"),"zip":p.get("zip"),"status":"needs_evidence",
@@ -166,6 +167,8 @@ def screen(p,e,policy,as_of):
         return {**result,"status":"excluded","blockers":["not_available"]}
     if not numeric(ask) or ask<=0:
         return {**result,"blockers":["positive_verified_asking_price_required"]}
+    if p.get("full_gut_required") is True:
+        return {**result,"status":"excluded","blockers":["full_gut_required"]}
     if not isinstance(e,dict):
         return {**result,"blockers":["property_specific_section8_inputs_required"]}
     if missing_inputs(e):
@@ -174,8 +177,8 @@ def screen(p,e,policy,as_of):
         return {**result,"blockers":["rent_taxes_insurance_and_carry_must_be_positive"]}
     if e.get("fatal_risk") is True or e.get("full_gut") is True:
         return {**result,"status":"excluded","blockers":["fatal_condition_or_legal_risk"]}
-    verified_status=(p.get("checked_on")==as_of.isoformat() and p.get("status") in {"active","private_available"}
-                     and not p.get("availability_requires_verification") and not p.get("conflict") and present(p.get("source_url")))
+    evidence, status_error = current_status(p, scanned_at or datetime.combine(as_of,time(23,59),timezone.utc))
+    verified_status = bool(evidence and not status_error and evidence["status"] in {"active","private_available"} and evidence.get("price")==ask and not p.get("conflict"))
     if not verified_status:
         result["blockers"].append("fresh_direct_availability_required")
     for k in ("scope_verified","rent_verified","tax_verified","insurance_verified","legal_verified","title_verified"):
@@ -222,16 +225,22 @@ def screen(p,e,policy,as_of):
     # refi as the default modeled strategy, never pretend that it is approved.
     winner=max(pass_cases,key=lambda x:(x["funding_verified"],rank_key(x)))
     result["winner"]=winner
-    evidence_blockers=[x for x in result["blockers"] if x not in {"refinance_needs_arv_fees_and_lender_terms","no_eligible_refinance_balance"}]
+    evidence_blockers=[x for x in result["blockers"] if x != "no_eligible_refinance_balance"]
+    if winner["strategy"]=="all_cash" and present(e.get("refinance_unavailable_source")):
+        evidence_blockers=[x for x in evidence_blockers if x!="refinance_needs_arv_fees_and_lender_terms"]
     if winner["strategy"]!="all_cash" and e.get("arv_verified") is not True:
         evidence_blockers.append("arv_verified")
+    if winner["strategy"]=="all_cash" and any(x["strategy"]!="all_cash" and x["pass"] and not x["funding_verified"] for x in cases):
+        evidence_blockers.append("refinance_alternative_not_verified")
     if not winner["funding_verified"]:
         evidence_blockers.append("funding_not_verified")
+    if winner["strategy"]=="all_cash" and not present(e.get("refinance_unavailable_source")) and e.get("arv_verified") is not True:
+        evidence_blockers.append("arv_comparison_not_verified")
     result["blockers"]=evidence_blockers
     result["status"]="verified_model_pass" if not evidence_blockers else "modeled_pass_needs_proof"
     return result
 
-def scan(properties, evidence, policy, as_of):
+def scan(properties, evidence, policy, as_of, scanned_at=None):
     if not isinstance(evidence,dict):
         raise ValueError("section8_evidence must be keyed by normalized property key")
     results={}
@@ -239,10 +248,10 @@ def scan(properties, evidence, policy, as_of):
         key=property_key(p)
         if not key:
             continue
-        item=screen(p,evidence.get(key),policy,as_of)
+        item=screen(p,evidence.get(key),policy,as_of,scanned_at)
         if key in results:
             # Never silently choose between conflicting duplicate asks.
-            if results[key]["ask_basis"]!=item["ask_basis"]:
+            if results[key]["ask_basis"]!=item["ask_basis"] or results[key]["status"]=="needs_evidence" and "conflicting_duplicate_ask" in results[key]["blockers"]:
                 results[key]={**item,"status":"needs_evidence","winner":None,"alternatives":[],
                               "blockers":["conflicting_duplicate_ask"],"max_safe_offer":None}
         else:
