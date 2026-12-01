@@ -12,7 +12,7 @@ from seller_motivation import summary as motivation_summary
 from filter_deals import number, property_key
 from publication import arithmetic_ok, current_status, instant, https
 from watchlist_plan import owner_snapshot
-from watchlist_sync import at, populated, cell, digest, DEALS_EXPECTED, DEALS_FORMULA_COLUMNS, FINANCE_HEADER
+from watchlist_sync import at, populated, cell, digest, DEALS_EXPECTED, DEALS_FORMULA_COLUMNS, FINANCE_HEADER, occupancy_schema, linked_rent_formula
 from execution_risk import assess
 from datetime import date
 from listing_photos import valid_photo, photo_url, PHOTO_HEADER
@@ -141,6 +141,11 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
                 23:base["monthly_insurance"]*12,24:base["monthly_other_costs"],25:base["reserve_rate"],
                 26:base["loan_amount"]/base["price"],27:base["annual_interest_rate"],49:base["funding"]})
             modeled=True
+        if modeled and at(deals[0],74)=="Resident slots (before caretaker)" and at(deals[0],75)=="Live-in caretaker" and base["operator_model"]=="independent_living_default":
+            slots=base.get("resident_slots")
+            if slots is not None:
+                d[74]=slots if slots!=x.get("bedrooms") else ""
+                d[9]=f'=IF($A{i}="","",IF(ISNUMBER($BV{i}),MAX(0,$BV{i}-IF(AND(ISLOGICAL($BW{i}),NOT($BW{i})),0,1)),IF(ISNUMBER($G{i}),MAX(0,$G{i}-IF(AND(ISLOGICAL($BW{i}),NOT($BW{i})),0,1)),"")))'
         if existing:
             if not modeled:
                 retained.append({"key":key,"id":pid,"row":i,"owner_status":owner,"reason":"no safe comparable scenario"})
@@ -159,7 +164,7 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
                 continue
             d=changes
             refreshed.append({"key":key,"id":pid,"row":i,"owner_status":owner})
-        updates.extend(cell("Deals",i,c,v) for c,v in d.items())
+        updates.extend(cell("Deals",i,c,v,formula=isinstance(v,str) and v.startswith("=")) for c,v in d.items())
         expected.append({"id":pid,"key":key,"row":i,"owner_status":owner,"modeled":modeled,"existing":existing,
                          "cash":base["cash_invested"] if modeled else None,
                          "cf":base["net_monthly_cash_flow"] if modeled else None,
@@ -216,7 +221,9 @@ def plan_candidate_finance(plan,result,snapshot):
            f"=D{i}*L{i}",f"=D{i}+E{i}+F{i}-N{i}",f"=IF(N{i}=0,0,IF(M{i}=0,N{i}/360,-PMT(M{i}/12,360,N{i})))",
            f"=G{i}-H{i}/12-I{i}/12-J{i}-G{i}*K{i}-P{i}",f'=IF(O{i}>0,Q{i}*12/O{i},"")',
            "Illustrative - confirm lender" if s["loan_amount"] else "Cash - verify funds","PRELIMINARY",selection,reason,x["listing_url"] or "Source URL unavailable"]
-        plan["updates"].extend(cell("Financing Options",i,c,v,formula=c in {14,15,16,17,18}) for c,v in enumerate(f,1))
+        if occupancy_schema(snapshot.get("deals_grid",[])) and s["operator_model"]=="independent_living_default":
+            f[6]=linked_rent_formula(i)
+        plan["updates"].extend(cell("Financing Options",i,c,v,formula=c in {14,15,16,17,18} or (c==7 and isinstance(v,str) and v.startswith("="))) for c,v in enumerate(f,1))
         expected.append({"row":i,"id":pid,"selection":selection,"cash":s["cash_invested"],"cf":s["net_monthly_cash_flow"],"coc":s["cash_on_cash"],"price":s["price"]})
     plan["expected_finance"]=expected
     plan_strategy_rows(plan,result,snapshot)

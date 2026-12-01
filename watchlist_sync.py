@@ -76,7 +76,7 @@ def plan_writes(result,config,snapshot,scanned_at):
             row=locations[pid]
             old=deals[row-1]
             # Owner inputs affect research only until the native formula mapping is reconciled.
-            if populated(at(old,73)):
+            if populated(at(old,73)) or at(old,75) is False:
                 return {"ready":False,"reason":"owner_underwriting_inputs_require_native_reconciliation","updates":[]}
             # Never replace a verified operator/lender/contractor underwriting with provisional numbers.
             if populated(at(old,20)) or any(at(old,col) in {"Written operator terms","Signed lease","Market rent verified","Contractor bid","Lender quote","Cash verified","Seller financing verified","Offer/terms confirmed"} for col in (62,63,64,65)):
@@ -128,7 +128,10 @@ def plan_writes(result,config,snapshot,scanned_at):
             raise AssertionError("Unexpected Deals input column")
         if any(c in DEALS_FORMULA_COLUMNS for c in data):
             raise AssertionError("Formula overwrite")
-        updates.extend(cell("Deals",row,c,v) for c,v in data.items())
+        if at(deals[0],74)=="Resident slots (before caretaker)" and at(deals[0],75)=="Live-in caretaker" and base["operator_model"]=="independent_living_default" and base.get("resident_slots") is not None:
+            data[74]=base["resident_slots"] if base["resident_slots"]!=p.get("bedrooms") else ""
+            data[9]=f'=IF($A{row}="","",IF(ISNUMBER($BV{row}),MAX(0,$BV{row}-IF(AND(ISLOGICAL($BW{row}),NOT($BW{row})),0,1)),IF(ISNUMBER($G{row}),MAX(0,$G{row}-IF(AND(ISLOGICAL($BW{row}),NOT($BW{row})),0,1)),"")))'
+        updates.extend(cell("Deals",row,c,v,formula=isinstance(v,str) and v.startswith("=")) for c,v in data.items())
         # Preserve prior financing cases, demote only prior selection.
         for i,old in enumerate(finance[1:],2):
             if at(old,1)==pid and at(old,21)=="RECOMMENDED":
@@ -144,7 +147,9 @@ def plan_writes(result,config,snapshot,scanned_at):
              f"=G{i}-H{i}/12-I{i}/12-J{i}-G{i}*K{i}-P{i}",f"=IF(O{i}>0,Q{i}*12/O{i},\"\")",
              "Illustrative - confirm lender" if s["loan_amount"] else "Cash - verify funds",
              "PRELIMINARY","RECOMMENDED",next_action,sheet_evidence(record,pick["listing_url"])]
-        updates.extend(cell("Financing Options",i,c,v,formula=c in {14,15,16,17,18}) for c,v in enumerate(fin,1))
+        if occupancy_schema(deals) and base["operator_model"]=="independent_living_default":
+            fin[6]=linked_rent_formula(i)
+        updates.extend(cell("Financing Options",i,c,v,formula=c in {14,15,16,17,18} or (c==7 and isinstance(v,str) and v.startswith("="))) for c,v in enumerate(fin,1))
     # Best is a formula view. Only B and P are written, never A or C:O.
     for j in range(max(len(pids),len(snapshot["best"])-1)):
         row=j+5
@@ -164,6 +169,13 @@ def verify_precondition(write_plan,current_snapshot):
         raise ValueError("Spreadsheet changed since plan or plan not ready")
     return True
 
+def occupancy_schema(grid):
+    return bool(grid and at(grid[0],74)=="Resident slots (before caretaker)" and at(grid[0],75)=="Live-in caretaker")
+
+def linked_rent_formula(row):
+    index=f'INDEX(Deals!$U$2:$U$500,MATCH($A{row},Deals!$A$2:$A$500,0))'
+    return f'=IFERROR(IF(ISNUMBER({index}),{index},""),"")'
+
 def batch_requests(write_plan,sheet_ids,current_snapshot):
     """Typed Google Sheets batchUpdate requests; caller executes only after read-back."""
     verify_precondition(write_plan,current_snapshot)
@@ -171,7 +183,11 @@ def batch_requests(write_plan,sheet_ids,current_snapshot):
     for u in write_plan["updates"]:
         v=u["value"]
         if u["formula"]:
-            if u["sheet"]!="Financing Options" or u["column"] not in {14,15,16,17,18} or not isinstance(v,str) or not v.startswith("="):
+            allowed = u["sheet"]=="Financing Options" and u["column"] in {14,15,16,17,18}
+            if occupancy_schema(current_snapshot.get("deals_grid",[])):
+                allowed = allowed or (u["sheet"]=="Deals" and u["column"]==9 and isinstance(v,str) and v.startswith(f'=IF($A{u["row"]}="","",IF(ISNUMBER($BV{u["row"]})'))
+                allowed = allowed or (u["sheet"]=="Financing Options" and u["column"]==7 and v==linked_rent_formula(u["row"]))
+            if not allowed or not isinstance(v,str) or not v.startswith("="):
                 raise ValueError("Unexpected formula write")
             entered={"formulaValue":v}
         elif v is None or v=="":

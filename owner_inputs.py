@@ -8,6 +8,8 @@ from datetime import datetime
 from filter_deals import number, property_key
 
 HEADER = "Owner underwriting inputs (JSON)"
+CAPACITY_HEADER = "Resident slots (before caretaker)"
+CARETAKER_HEADER = "Live-in caretaker"
 MODES = {"auto", "operator_quote", "owner_estimate", "signed_lease"}
 MAX_RENT = 1000000
 
@@ -55,10 +57,40 @@ def from_snapshot(snapshot):
         out[key] = parse(row[72])
     return out
 
+def occupancy_from_snapshot(snapshot):
+    grid = (snapshot or {}).get("deals_grid") or []
+    if not grid or len(grid[0]) <= 73:
+        return {}
+    if grid[0][73:75] != [CAPACITY_HEADER, CARETAKER_HEADER]:
+        raise ValueError("Unexpected caretaker input schema")
+    out = {}
+    for row in grid[1:]:
+        if not row or not row[0]:
+            continue
+        capacity = row[73] if len(row)>73 else None
+        caretaker = row[74] if len(row)>74 else None
+        if capacity in (None,""): capacity = None
+        if caretaker in (None,"") and type(caretaker) is not bool: caretaker = True
+        if capacity is not None and (type(capacity) is not int or not 1 <= capacity <= 100):
+            raise ValueError("Invalid total resident capacity")
+        if type(caretaker) is not bool:
+            raise ValueError("Invalid caretaker checkbox")
+        k = property_key({"address":row[1],"city":row[2],"state":"MI","zip":str(row[4])})
+        if not k or k in out: raise ValueError("Invalid caretaker property identity")
+        out[k]={"capacity":capacity,"caretaker":caretaker}
+    return out
+
 def apply_snapshot(properties, snapshot):
     overrides = from_snapshot(snapshot)
-    return [{**p, "owner_underwriting_inputs":overrides[property_key(p)]}
-            if property_key(p) in overrides else p for p in properties]
+    occupancy = occupancy_from_snapshot(snapshot)
+    result = []
+    for p in properties:
+        k=property_key(p)
+        p=dict(p)
+        if k in overrides: p["owner_underwriting_inputs"]=overrides[k]
+        if k in occupancy: p["occupancy_inputs"]=occupancy[k]
+        result.append(p)
+    return result
 
 def has_override(row):
-    return len(row) > 72 and row[72] not in (None, "")
+    return (len(row) > 72 and row[72] not in (None, "")) or (len(row) > 73 and row[73] not in (None, "")) or (len(row) > 74 and row[74] is False)

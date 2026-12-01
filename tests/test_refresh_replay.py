@@ -53,8 +53,8 @@ class RefreshReplayTests(unittest.TestCase):
         self.assertEqual(r["validated_counts"]["shortlisted"],0)
         rows={x["address"]:x for x in r["rows"]}
         self.assertGreater(rows["505 Forest St"]["new_rehab"],10000)
-        self.assertEqual(rows["17410 Toepfer Dr"]["new_rent"],1800)
-        self.assertEqual(rows["7335 Wiegand Blvd"]["new_rent"],3000)
+        self.assertEqual(rows["17410 Toepfer Dr"]["new_rent"],1200)
+        self.assertEqual(rows["7335 Wiegand Blvd"]["new_rent"],2400)
         for address in ["505 Forest St","16643 Cruse St","16583 Stoepel St","17410 Toepfer Dr","14760 Cornell St","9339 Oak St","14658 Ziegler St","16409 Owen Ave"]:
             self.assertEqual(rows[address]["stage"],"execution_risk_review",address)
         for address in ["14760 Cornell St","9339 Oak St","14658 Ziegler St"]:

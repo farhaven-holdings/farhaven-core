@@ -52,8 +52,25 @@ class Section8Tests(unittest.TestCase):
         r=screen(p,evidence(),POLICY,DAY,NOW)
         self.assertIsNone(r["winner"])
         self.assertLess(r["max_safe_offer"],p["asking_price"])
+        self.assertEqual(r["negotiation_case"]["price"],r["max_safe_offer"])
+        self.assertTrue(r["negotiation_case"]["pass"])
+        self.assertIn(r["max_offer_strategy"],r["max_safe_offer_by_strategy"])
         p["owner_status"]="Pass"
         self.assertEqual(screen(p,evidence(),POLICY,DAY,NOW)["status"],"excluded")
+    def test_modeled_pass_is_rankable_and_not_verified(self):
+        p=property();e=evidence();e["rent_verified"]=False
+        result=scan([p],{property_key(p):e},POLICY,DAY,NOW)
+        self.assertEqual(result["records"][0]["status"],"modeled_pass_needs_proof")
+        self.assertEqual(len(result["winners"]),1)
+        p["status_evidence"]=[]
+        self.assertFalse(scan([p],{property_key(p):e},POLICY,DAY,NOW)["winners"])
+    def test_bridge_ceiling_recomputed(self):
+        p=property();e=evidence();e["bridge"]=dict(purchase_ltv=.7,rehab_ltv=1,rate=.08,points=.01,fee=500,term_months=12,minimum_loan=10000,maximum_loan=100000,source="synthetic",eligible=False)
+        r=screen(p,e,POLICY,DAY,NOW)
+        offers=[o for o in r["offer_cases"] if o["strategy"]=="bridge_brrrr"]
+        self.assertTrue(offers)
+        self.assertTrue(offers[0]["pass"])
+        self.assertFalse(pair(e,offers[0]["price"]+1,POLICY,e["lender"],offers[0]["target_loan"],e["bridge"])["pass"])
     def test_discovery_no_implicit_price_cap(self):
         q=roots(POLICY)[0]
         self.assertNotIn("salePrice",request(q,POLICY)["request"]["propertyFiltersRequest"])

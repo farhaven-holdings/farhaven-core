@@ -32,7 +32,9 @@ def analyze(property_data, scenario, config):
         beds = property_data["estimated_paying_beds"]
         bed_basis = "estimated_capacity_unverified"
     owner_input = property_data.get("owner_underwriting_inputs") if scenario.get("operator_model") is None else None
-    if owner_input and owner_input.get("paying") is not None:
+    occupancy = property_data.get("occupancy_inputs") if scenario.get("operator_model") is None else None
+    default_caretaker = bool(config.get("default_live_in_caretaker", False))
+    if owner_input and owner_input.get("paying") is not None and not occupancy:
         requested = owner_input["paying"]
         if type(requested) is not int or type(listed) is not int or not 1 <= requested <= listed or (type(property_data.get("legal_paying_beds")) is int and requested > property_data["legal_paying_beds"]):
             return incomplete("owner_paying_capacity_needs_review")
@@ -41,6 +43,23 @@ def analyze(property_data, scenario, config):
     if type(beds) is not int or type(listed) is not int or not 1 <= beds <= listed:
         return incomplete("legal_paying_bed_count_unverified")
     operator = scenario.get("operator_model")
+    total_slots = beds
+    caretaker = False
+    if operator is None:
+        caretaker = occupancy.get("caretaker",default_caretaker) if occupancy else default_caretaker
+        if type(caretaker) is not bool:
+            return incomplete("invalid_caretaker_input")
+        if occupancy and occupancy.get("capacity") is not None:
+            total_slots=occupancy["capacity"]
+            if type(total_slots) is not int or not 1 <= total_slots <= listed or total_slots > (property_data.get("legal_paying_beds") or listed):
+                return incomplete("owner_total_capacity_needs_review")
+            bed_basis="owner_reported_capacity_unverified"
+        elif not occupancy and owner_input and owner_input.get("paying") is not None and default_caretaker:
+            # Existing saved paying counts were already net of a caretaker.
+            total_slots=beds+int(caretaker)
+            if total_slots>listed or total_slots>(property_data.get("legal_paying_beds") or listed):
+                return incomplete("owner_total_capacity_needs_review")
+        beds=max(0,total_slots-int(caretaker))
     residents = beds
     if operator is not None:
         if operator != "sober_living_explicit" or property_data.get("city","").strip().casefold() != "detroit" or property_data.get("zip") not in config.get("sober_living_review_zips",[]):
@@ -116,6 +135,7 @@ def analyze(property_data, scenario, config):
         "discount_fraction_of_ask":round(max(0,discount)/asking,6),
         "seller_flexibility_evidence":bool(scenario.get("negotiation_evidence")),
         "rehab":scenario["rehab"], "paying_beds":beds, "bed_basis":bed_basis,
+        "resident_slots":total_slots if operator is None else None,"live_in_caretaker":caretaker if operator is None else None,
         "paying_residents":residents,"operator_model":operator or "independent_living_default",
         "funding":scenario.get("lender") if loan else "all_cash", "loan_amount":loan,
         "funding_key":scenario.get("funding_key") or (f"{scenario.get('lender')}|{loan/price:.8f}|{rate}|{years}|{scenario.get('minimum_loan')}|{scenario['closing_costs']}" if loan else "all_cash"),
@@ -139,5 +159,5 @@ def analyze(property_data, scenario, config):
         "investor_required":scenario.get("investor_required") is True, "investor_threshold_met":investor_ok, "pre_debt_yield_after_reserve":round(yield_, 6),
         "cash_flow_gap":round(max(0, config["min_monthly_cash_flow"] - cf), 2),
         "coc_gap":round(max(0, config["min_cash_on_cash"] - coc), 6),
-        "assumptions":f"Preliminary; {rent_basis}; {bed_basis}; reserve {config['reserve_rate']:.0%} of owner rent; price {'proposed, not accepted' if negotiated else 'asking or above'}.",
+        "assumptions":f"Preliminary; {rent_basis}; {bed_basis}; {residents} paying; {'live-in caretaker' if caretaker else 'no assumed live-in caretaker'}; reserve {config['reserve_rate']:.0%} of owner rent; price {'proposed, not accepted' if negotiated else 'asking or above'}.",
     }

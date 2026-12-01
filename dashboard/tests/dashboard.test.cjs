@@ -3,7 +3,7 @@ const source=fs.readFileSync(path.join(__dirname,'../Code.gs'),'utf8');
 function fake(){
  const cells={Deals:Array.from({length:10},()=>Array(71).fill('')),'BEST OPPORTUNITIES':Array.from({length:150},()=>Array(16).fill('')),'Financing Options':[Array(23).fill(''),Array(23).fill('')],'Scan Log':[Array(12).fill(''),Array(12).fill('')]};
  const notes=new Map(),writes=[];let email='nikhil@farhavenholdings.com',effective=email;
- const range=(tab,row,col,height=1,width=1)=>({getValues(){return Array.from({length:height},(_,i)=>Array.from({length:width},(_,j)=>cells[tab][row-1+i]?.[col-1+j]??''));},getValue(){return this.getValues()[0][0];},getFormula(){const v=this.getValue();return typeof v==='string'&&v.startsWith('=')?v:'';},setValue(v){cells[tab][row-1][col-1]=v;writes.push([tab,row,col,v]);},getNote(){return notes.get(tab+':'+row+':'+col)||'';},setNote(v){notes.set(tab+':'+row+':'+col,v);writes.push([tab,row,col,'note']);}});
+ const range=(tab,row,col,height=1,width=1)=>({getValues(){return Array.from({length:height},(_,i)=>Array.from({length:width},(_,j)=>cells[tab][row-1+i]?.[col-1+j]??''));},getValue(){return this.getValues()[0][0];},getFormula(){const v=this.getValue();return typeof v==='string'&&v.startsWith('=')?v:'';},setValue(v){cells[tab][row-1][col-1]=v;writes.push([tab,row,col,v]);},setValues(v){v.forEach((a,i)=>a.forEach((x,j)=>{cells[tab][row-1+i][col-1+j]=x;writes.push([tab,row+i,col+j,x]);}));},getNote(){return notes.get(tab+':'+row+':'+col)||'';},setNote(v){notes.set(tab+':'+row+':'+col,v);writes.push([tab,row,col,'note']);}});
  const c=vm.createContext({Session:{getActiveUser:()=>({getEmail:()=>email}),getEffectiveUser:()=>({getEmail:()=>effective})},SpreadsheetApp:{openById:id=>({getSheetByName:tab=>cells[tab]?{getLastRow:()=>cells[tab].length,getLastColumn:()=>Math.max(...cells[tab].map(r=>r.length)),getRange:(...args)=>args[0]==='A2'?range(tab,2,1):range(tab,...args)}:null}),flush:()=>{}},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},Utilities:{formatDate:()=> 'Nov 26, 10:00 AM'},HtmlService:{createHtmlOutput:html=>({html,setTitle(){return this},addMetaTag(){return this}})}});
  vm.runInContext(source,c);const schema=vm.runInContext('SCHEMA',c);
  for(const [name,header,row] of [['Deals',schema.deals,0],['BEST OPPORTUNITIES',schema.best,3],['Financing Options',schema.finance,0],['Scan Log',schema.log,0]])for(const [i,value] of Object.entries(header))cells[name][row][i]=value;
@@ -211,6 +211,17 @@ test('owner quote on selected refinance preserves peak and retained capital and 
  const d=f.c.getDashboard().deals[0];assert.equal(d.cash,120000);assert.equal(d.cashRemaining,23000);assert.ok(Math.abs(d.cf-x[16]-540)<.001);assert.ok(Math.abs(d.coc-d.cf*12/23000)<.00001);
 });
 
+test('caretaker defaults on, persistent checkbox toggles calculated rent and preserves fixed quote',()=>{
+ const f=fake(),r=installOwnerInputs(f);f.cells.Deals[0][73]='Resident slots (before caretaker)';f.cells.Deals[0][74]='Live-in caretaker';r[73]='';r[74]=true;
+ let d=f.c.getDashboard().deals[0];assert.equal(d.caretaker,true);assert.equal(d.residents,3);assert.equal(d.rent,2400);const base=d.cf;
+ f.c.setDealStatus('P1','',{mode:'auto',amount:null,paying:4,source:'',capacity:null,caretaker:false,occupancyExpected:{capacity:null,caretaker:true}},'underwriting');
+ d=f.c.getDashboard().deals[0];assert.equal(d.caretaker,false);assert.equal(d.residents,4);assert.equal(d.rent,3200);assert.ok(Math.abs(d.cf-base-720)<.01);assert.equal(r[74],false);
+ f.c.setDealStatus('P1',r[72],{mode:'operator_quote',amount:2400,paying:3,source:'Operator text',capacity:null,caretaker:true,occupancyExpected:{capacity:null,caretaker:false}},'underwriting');
+ d=f.c.getDashboard().deals[0];assert.equal(d.rent,2400);assert.equal(d.residents,3);assert.ok(Math.abs(d.cf-base)<.01);assert.equal(r[74],true);
+ assert.throws(()=>f.c.setDealStatus('P1',r[72],{mode:'auto',amount:null,paying:4,source:'',capacity:null,caretaker:false,occupancyExpected:{capacity:null,caretaker:false}},'underwriting'),/Occupancy changed/);
+ assert.ok(f.writes.every(x=>x[0]==='Deals'&&x[1]===2&&[73,74,75].includes(x[2])));
+});
+
 test('Section 8 display is independent of operator math and rejects stale or tampered winners',()=>{
  const f=fake(),d={id:'P1',address:'123 Test St',zip:'48235',ask:20000,availability:'Active',ownerStatus:'New'};
  const expected={rent:1800,rehab:5000,all_in:35000,peak_cash:32000,loan:35000,retained:0,net_cf:500,noi:745,debt:245,coc:null,pass:true};
@@ -219,6 +230,9 @@ test('Section 8 display is independent of operator math and rejects stale or tam
  const r={version:'section8-v1.0',property_id:'P1',address:d.address,zip:d.zip,ask_basis:d.ask,as_of:'2026-11-30',status:'verified_model_pass',blockers:[],winner,alternatives:[winner]};
  const read=(record,deal=d,day='2026-11-30')=>f.c.section8Record_(JSON.stringify(record),deal,day);
  assert.equal(read(r).qualifies,true);
+ assert.equal(read({...r,status:'modeled_pass_needs_proof',blockers:['scope_verified']}).modeled,true);
+ assert.equal(read({...r,status:'modeled_pass_needs_proof',blockers:['fresh_direct_availability_required']}).modeled,false);
+ assert.equal(read({...r,status:'conditional_offer',winner:null,max_safe_offer:19000,negotiation_case:{...winner,price:19000}}).negotiation,true);
  assert.equal(read(r,d,'2026-12-01').qualifies,false);
  assert.equal(read(r,{...d,ask:21000}),null);
  assert.equal(read(r,{...d,ownerStatus:'Pass'}).qualifies,false);
