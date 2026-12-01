@@ -37,7 +37,7 @@ def plan(report,snapshot,scanned_at):
         if at(row,14)!=r["ask_basis"]:
             unmapped.append({"key":key,"reason":"current_canonical_ask_mismatch"})
             continue
-        value=json.dumps({**r,"property_id":pid},ensure_ascii=False,allow_nan=False,separators=(",",":"))
+        value=json.dumps({**r,"property_id":pid,"address":at(row,2),"zip":str(at(row,5))},ensure_ascii=False,allow_nan=False,separators=(",",":"))
         if len(value)>49000:
             unmapped.append({"key":key,"reason":"cell_limit"})
             continue

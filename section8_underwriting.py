@@ -8,6 +8,7 @@ import math
 from datetime import date, datetime, time, timezone
 from publication import current_status
 from filter_deals import property_key
+from section8_enrichment import fresh_search
 
 VERSION = "section8-v1.0"
 KINDS = {"Single Family", "Multi-Family", "Townhouse"}
@@ -83,6 +84,8 @@ def evaluate_case(e, price, policy, stress, lender=None, target=0, bridge=None):
     refi = lender is not None
     c = costs(e,policy,stress,refi,lender)
     loan = min(target, math.floor(loan_limit(e,c,lender,policy,stress))) if refi else 0
+    if refi and lender.get("cost_basis_cap"):
+        loan=min(loan, math.floor(price+c["rehab"]))
     blockers = []
     if refi and loan < lender["minimum_loan"]:
         blockers.append("below_lender_minimum")
@@ -134,6 +137,9 @@ def safe_offer(e,ask,policy,lender,target,bridge):
     # At fixed permanent debt, price-dependent costs are monotone above
     # the minimum price needed to meet BOTH bridge draw minimums.
     lo,hi=1,int(policy["offer_search_limit"])
+    if lender and lender.get("cost_basis_cap"):
+        # Fixed debt target is not feasible below its documented cost basis.
+        lo=max(lo,math.ceil(target-e["rehab"]))
     if bridge is not None:
         for stress in (False,True):
             rehab=costs(e,policy,stress,True,lender)["rehab"]
@@ -160,6 +166,8 @@ def screen(p,e,policy,as_of,scanned_at=None):
     result={"version":VERSION,"as_of":as_of.isoformat(),"property_key":property_key(p),
             "ask_basis":ask,"address":p.get("address"),"zip":p.get("zip"),"status":"needs_evidence",
             "winner":None,"alternatives":[],"max_safe_offer":None,"blockers":[]}
+    if fresh_search(p,as_of,scanned_at or datetime.combine(as_of,time(23,59),timezone.utc)):
+        result["listing_observation"]=p["search_observation"]
     if not result["property_key"] or p.get("zip") not in policy["zips"] or p.get("property_type") not in KINDS:
         return {**result,"status":"out_of_scope"}
     if str(p.get("owner_status","")).casefold() in {"pass","closed","owned"}:
@@ -173,7 +181,7 @@ def screen(p,e,policy,as_of,scanned_at=None):
     if not isinstance(e,dict):
         return {**result,"blockers":["property_specific_section8_inputs_required"]}
     if missing_inputs(e):
-        return {**result,"blockers":missing_inputs(e)}
+        return {**result,"inputs":{k:v for k,v in e.items() if k not in {"raw"}},"blockers":missing_inputs(e)}
     if e["rent"]<=0 or e["annual_taxes"]<=0 or e["annual_insurance"]<=0 or e["monthly_hold"]<=0:
         return {**result,"blockers":["rent_taxes_insurance_and_carry_must_be_positive"]}
     if e.get("fatal_risk") is True or e.get("full_gut") is True:
@@ -181,13 +189,16 @@ def screen(p,e,policy,as_of,scanned_at=None):
     evidence, status_error = current_status(p, scanned_at or datetime.combine(as_of,time(23,59),timezone.utc))
     verified_status = bool(evidence and not status_error and evidence["status"] in {"active","private_available"} and evidence.get("price")==ask and not p.get("conflict"))
     if not verified_status:
-        result["blockers"].append("fresh_direct_availability_required")
+        now=scanned_at or datetime.combine(as_of,time(23,59),timezone.utc)
+        preliminary=fresh_search(p,as_of,now)
+        result["blockers"].append("direct_availability_not_verified" if preliminary else "fresh_direct_availability_required")
+        if preliminary:result["listing_observation"]=p["search_observation"]
     for k in ("scope_verified","rent_verified","tax_verified","insurance_verified","legal_verified","title_verified"):
         if e.get(k) is not True:
             result["blockers"].append(k)
     if e.get("observed_on")!=as_of.isoformat():
         result["blockers"].append("dated_current_inputs_required")
-    result["inputs"]={k:e[k] for k in (*COSTS,*SOURCES,"arv","arv_source","refi_fee","lender","bridge","observed_on","scope_verified","rent_verified","tax_verified","insurance_verified","legal_verified","title_verified","arv_verified","refinance_unavailable_source") if k in e}
+    result["inputs"]={k:e[k] for k in (*COSTS,*SOURCES,"arv","arv_source","refi_fee","lender","bridge","observed_on","scope_verified","rent_verified","tax_verified","insurance_verified","legal_verified","title_verified","arv_verified","refinance_unavailable_source","estimate_grade","limitations","rent_comps","sold_comps","rehab_range","condition","tax_value_proxy","insurance_details") if k in e}
     cases=[pair(e,ask,policy)]
     best_by_strategy={"all_cash":cases[0]}
     max_offer=safe_offer(e,ask,policy,None,0,None)
@@ -218,8 +229,11 @@ def screen(p,e,policy,as_of,scanned_at=None):
                         max_offer,offer_strategy=ceiling,key
         if "cash_brrrr" not in best_by_strategy:
             result["blockers"].append("no_eligible_refinance_balance")
+            # Preserve the rejected minimum-balance scenario and actual capped loan for review.
+            best_by_strategy["cash_brrrr"]=pair(e,ask,policy,l,math.ceil(l["minimum_loan"]))
     else:
         result["blockers"].append("refinance_needs_arv_fees_and_lender_terms")
+    if e.get("condition")=="unknown":result["blockers"].append("unknown_condition_high_scope_sensitivity")
     cases=list(best_by_strategy.values())
     result["alternatives"]=cases
     result["max_safe_offer"]=max_offer
@@ -259,6 +273,8 @@ def scan(properties, evidence, policy, as_of, scanned_at=None):
         if not key:
             continue
         item=screen(p,evidence.get(key),policy,as_of,scanned_at)
+        item["listing_url"]=p.get("listing_url")
+        item["property_facts"]={k:p.get(k) for k in ("bedrooms","bathrooms","square_feet","property_type","city","geo")}
         if key in results:
             # Never silently choose between conflicting duplicate asks.
             if results[key]["ask_basis"]!=item["ask_basis"] or results[key]["status"]=="needs_evidence" and "conflicting_duplicate_ask" in results[key]["blockers"]:
