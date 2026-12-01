@@ -172,7 +172,7 @@ function saveUnderwritingInputs_(id,expected,next){
 function context_() {
   const book=SpreadsheetApp.openById(MASTER_ID);
   const deals=sheet_(book,'Deals'), best=sheet_(book,'BEST OPPORTUNITIES');
-  const width=Math.min(73,Math.max(71,deals.getLastColumn()));
+  const width=Math.min(76,Math.max(71,deals.getLastColumn()));
   const dv=values_(deals,width), bv=best.getRange(4,1,147,16).getValues();
   header_(dv[0],SCHEMA.deals,'Deals');if(width>=72)header_(dv[0],{71:'Decision research (JSON)'},'Deals');if(width>=73)header_(dv[0],{72:OWNER_INPUT_HEADER},'Deals');header_(bv[0],SCHEMA.best,'BEST OPPORTUNITIES');
   const dealMap=Object.create(null), bestMap=Object.create(null), bestIds=[];
@@ -190,7 +190,7 @@ function context_() {
     bestMap[id]={row:i+5,status:str_(r[1]).trim()};
     bestIds.push(id);
   });
-  return {book:book,deals:deals,best:best,dealMap:dealMap,bestMap:bestMap,bestIds:bestIds,ownerInputsEnabled:width>=73};
+  return {book:book,deals:deals,best:best,dealMap:dealMap,bestMap:bestMap,bestIds:bestIds,ownerInputsEnabled:width>=73,section8Enabled:width>=76&&dv[0][75]==='Section 8 downside research (JSON)'};
 }
 function currentStatus_(c,id) {
   return owner_((c.bestMap[id] && c.bestMap[id].status) || c.dealMap[id].values[69]);
@@ -280,6 +280,22 @@ function areaForCity_(city){
  for(const area of Object.keys(AREA_CITIES))if(AREA_CITIES[area].some(c=>norm(c)===key))return area;
  return 'Unclassified';
 }
+// Read-only Section 8 projection. Never substitute operator figures for voucher rent.
+function section8Record_(raw,d,day) {
+ if(!raw)return null;
+ let r;try{r=JSON.parse(String(raw));}catch(e){return null;}
+ if(!r||r.version!=='section8-v1.0'||r.property_id!==d.id||r.ask_basis!==d.ask||r.address!==d.address||String(r.zip)!==d.zip||!Array.isArray(r.alternatives)||!Array.isArray(r.blockers))return null;
+ const finite=v=>typeof v==='number'&&Number.isFinite(v);
+ const validCase=(x,stress,refi)=>{
+  if(!x||x.pass!==true||!['rent','rehab','all_in','peak_cash','loan','retained','net_cf','noi','debt'].every(k=>finite(x[k]))||x.peak_cash<0||x.peak_cash>125000||x.loan<0||x.all_in<=0||x.rent<=0||x.debt<0||Math.abs(x.all_in-x.loan-x.retained)>.03||Math.abs(x.noi-x.debt-x.net_cf)>.03)return false;
+  if(x.net_cf<(stress?150:350)-.000001||refi&&x.retained>(stress?10000:5000)+.000001||!refi&&x.loan!==0)return false;
+  return x.retained<=0?x.coc===null:finite(x.coc)&&Math.abs(x.coc-x.net_cf*12/x.retained)<.00001&&x.coc>=(stress?.20:.30)-.000001;
+ };
+ const w=r.winner,refi=w&&w.strategy!=='all_cash';
+ const current=r.as_of===day&&['Active','Private Available'].includes(d.availability)&&!['Pass','Closed','Owned','Under Contract'].includes(d.ownerStatus);
+ const qualifies=current&&r.status==='verified_model_pass'&&r.blockers.length===0&&w&&w.pass===true&&w.funding_verified===true&&['all_cash','cash_brrrr','bridge_brrrr'].includes(w.strategy)&&w.price===d.ask&&validCase(w.expected,false,refi)&&validCase(w.stress,true,refi);
+ return {...r,current:current,qualifies:!!qualifies};
+}
 function rowModel_(c,id) {
   const r=c.dealMap[id].values, pos=c.bestIds.indexOf(id);
   const decision=str_(r[49]), availability=str_(r[11]), owner=currentStatus_(c,id);
@@ -313,6 +329,7 @@ function rowModel_(c,id) {
     if(typeof o.paying==='number')d.residents=o.paying;
   }
   ownerWorkingCase_(c,d,r,chosen,inputs);
+  d.section8=c.section8Enabled?section8Record_(r[75],d,Utilities.formatDate(new Date(),'America/Detroit','yyyy-MM-dd')):null;
   return d;
 }
 function dashboard_(c) {
@@ -617,8 +634,8 @@ a.address.listing-link{color:var(--pine);text-decoration:none}a.address.listing-
 <main id="main">
 <section class="hero" aria-label="Deal watchlist overview"><div><h1>Deal Watchlist</h1><p class="intro">Detroit-area investment opportunities · Estimated returns require verification.</p></div>
 <section class="plan-panel" aria-labelledby="planHeading"><div class="plan-head"><h2 id="planHeading">My deal plan</h2><button type="button" id="planSaved" class="plan-link">View saved <span class="icon" data-glyph="arrow"></span></button></div><div class="metrics" id="planMetrics" aria-live="polite" aria-atomic="true"><div class="metric metric-return"><div class="v" id="planCf">—</div><div class="k">Est. net / mo</div></div><div class="metric"><div class="v" id="planCash">—</div><div class="k">Total cash needed</div></div><div class="metric"><div class="v" id="planCount">—</div><div class="k">Saved deals</div></div><div class="metric metric-return"><div class="v" id="planCoc">—</div><div class="k">Blended CoC · upfront</div></div></div><p id="planNote" class="plan-note" aria-live="polite">Loading your saved deals…</p></section></section>
-<section id="decisionFocus" class="decision-focus" aria-label="Top acquisition decision" hidden></section><nav class="tabs" aria-label="Deal views" id="tabs"><button class="tab" data-tab="best" aria-pressed="true"><span class="icon" data-glyph="bars"></span>Best <span class="count" id="nBest"></span></button><button class="tab" data-tab="motivated" aria-pressed="false"><span class="icon" data-glyph="search"></span>Motivated Sellers <span class="count" id="nMotivated"></span></button><button class="tab" data-tab="pipeline" aria-pressed="false"><span class="icon" data-glyph="layers"></span>Pipeline <span class="count" id="nPipeline"></span></button><button class="tab" data-tab="saved" aria-pressed="false"><span class="icon" data-glyph="heart"></span>Saved <span class="count" id="nSaved"></span></button><button class="tab" data-tab="archive" aria-pressed="false"><span class="icon" data-glyph="archive"></span>Archive <span class="count" id="nArchive"></span></button></nav>
-<div class="filters"><div class="field search"><label for="search">Find a property</label><div class="search-wrap"><span class="icon" data-glyph="search"></span><input id="search" type="search" placeholder="Address, area, city or ZIP"></div></div><div class="field"><label for="area">Area</label><select id="area"><option value="">All areas</option></select></div><div class="field"><label for="city">City</label><select id="city"><option value="">All cities</option></select></div><div class="field"><label for="rehab">Max rehab</label><select id="rehab"><option value="">Any</option><option value="0">No rehab</option><option value="5000">$5,000</option><option value="10000">$10,000</option><option value="20000">$20,000</option></select></div><div class="field"><label for="cash">Max cash</label><select id="cash"><option value="">Any</option><option value="40000">$40,000</option><option value="60000">$60,000</option><option value="100000">$100,000</option></select></div><div class="field"><label for="minCf">Min net / mo</label><select id="minCf"><option value="">Any</option><option value="1000">$1,000+</option><option value="1500">$1,500+</option><option value="2000">$2,000+</option></select></div><div class="field"><label for="motivation">Seller signals</label><select id="motivation"><option value="">Any</option><option value="yes">Motivated / flexible</option></select></div><div class="field"><label for="sort">Sort</label><select id="sort"><option value="rank">Scout order</option><option value="cf">Net cash flow</option><option value="coc">Cash-on-cash</option><option value="rehab">Lowest rehab</option><option value="cash">Lowest cash</option><option value="ask">Lowest price</option></select></div><button class="btn small" id="clearFilters">Reset</button></div>
+<section id="decisionFocus" class="decision-focus" aria-label="Top acquisition decision" hidden></section><nav class="tabs" aria-label="Deal views" id="tabs"><button class="tab" data-tab="best" aria-pressed="true"><span class="icon" data-glyph="bars"></span>Best <span class="count" id="nBest"></span></button><button class="tab" data-tab="section8" aria-pressed="false"><span class="icon" data-glyph="house"></span>Section 8 <span class="count" id="nSection8"></span></button><button class="tab" data-tab="motivated" aria-pressed="false"><span class="icon" data-glyph="search"></span>Motivated Sellers <span class="count" id="nMotivated"></span></button><button class="tab" data-tab="pipeline" aria-pressed="false"><span class="icon" data-glyph="layers"></span>Pipeline <span class="count" id="nPipeline"></span></button><button class="tab" data-tab="saved" aria-pressed="false"><span class="icon" data-glyph="heart"></span>Saved <span class="count" id="nSaved"></span></button><button class="tab" data-tab="archive" aria-pressed="false"><span class="icon" data-glyph="archive"></span>Archive <span class="count" id="nArchive"></span></button></nav>
+<div class="filters"><div class="field search"><label for="search">Find a property</label><div class="search-wrap"><span class="icon" data-glyph="search"></span><input id="search" type="search" placeholder="Address, area, city or ZIP"></div></div><div class="field"><label for="area">Area</label><select id="area"><option value="">All areas</option></select></div><div class="field"><label for="city">City</label><select id="city"><option value="">All cities</option></select></div><div class="field"><label for="rehab">Max rehab</label><select id="rehab"><option value="">Any</option><option value="0">No rehab</option><option value="5000">$5,000</option><option value="10000">$10,000</option><option value="20000">$20,000</option></select></div><div class="field"><label for="cash">Max cash</label><select id="cash"><option value="">Any</option><option value="40000">$40,000</option><option value="60000">$60,000</option><option value="100000">$100,000</option></select></div><div class="field"><label for="minCf">Min net / mo</label><select id="minCf"><option value="">Any</option><option value="150">$150+</option><option value="350">$350+</option><option value="1000">$1,000+</option><option value="1500">$1,500+</option><option value="2000">$2,000+</option></select></div><div class="field"><label for="motivation">Seller signals</label><select id="motivation"><option value="">Any</option><option value="yes">Motivated / flexible</option></select></div><div class="field"><label for="sort">Sort</label><select id="sort"><option value="rank">Scout order</option><option value="cf">Net cash flow</option><option value="coc">Cash-on-cash</option><option value="rehab">Lowest rehab</option><option value="cash">Lowest cash</option><option value="ask">Lowest price</option></select></div><button class="btn small" id="clearFilters">Reset</button></div>
 <div class="results-line"><div class="results-title"><h2 id="sectionTitle">Best opportunities</h2><span id="resultCount" aria-live="polite">Loading…</span></div><div class="results-tools"><span class="sync" id="lastRefresh" aria-live="polite">Connecting…</span><div class="view-toggle" id="viewToggle" aria-label="Display mode"><button type="button" data-view="cards" aria-pressed="true"><span class="icon" data-glyph="cards"></span>Cards</button><button type="button" data-view="table" aria-pressed="false"><span class="icon" data-glyph="table"></span>Table</button><button type="button" data-view="map" aria-pressed="false"><span class="icon" data-glyph="pin"></span>Map</button></div></div></div>
 <section id="dealCards" class="listing-grid" aria-label="Properties"></section>
 <div class="table-frame" id="tableView" tabindex="0" aria-label="Scrollable deal comparison" hidden><table aria-describedby="resultCount"><thead><tr><th class="rank" scope="col">#</th><th scope="col">Property</th><th scope="col" class="num">Ask / target</th><th scope="col" class="num">Rehab</th><th scope="col" class="num">Cash upfront</th><th scope="col" class="num">Est. net / mo</th><th scope="col" class="num">Est. CoC</th><th scope="col">Scout verdict</th><th scope="col">My status</th></tr></thead><tbody id="dealRows"></tbody></table></div>
@@ -646,7 +663,16 @@ const safeUrl=v=>{try{const u=new URL(v);return u.protocol==='https:'&&!u.userna
 const saved=d=>d.saved===true;
 const getDeal=id=>state.data&&state.data.deals.find(d=>d.id===id);
 const best=()=>state.data?state.data.bestIds.map(getDeal).filter(d=>d&&!d.archived):[];
-const groups=()=>({best:best(),motivated:state.data.deals.filter(d=>!d.archived&&sellerSignals(d)),pipeline:state.data.deals.filter(d=>!d.archived),saved:state.data.deals.filter(d=>saved(d)),archive:state.data.deals.filter(d=>d.archived)});
+const section8Label=s=>({all_cash:'All cash',cash_brrrr:'Cash-funded BRRRR',bridge_brrrr:'Bridge-funded BRRRR'}[s]||s);
+function section8View(d){
+ const r=d.section8,w=r.winner,s=w.stress;
+ return {...d,section8View:true,operator:'Section 8',archived:false,ownerWorking:false,researchHeadline:false,research:null,residents:null,
+ target:w.price,rehab:s.rehab,cash:s.peak_cash,cf:s.net_cf,coc:s.coc,rent:s.rent,refi:w.strategy!=='all_cash',cashRemaining:s.retained,
+ funding:section8Label(w.strategy)+' · downside pass',strategyName:section8Label(w.strategy),strategyWarning:null,confidence:'Verified inputs; modeled downside, not a guarantee',decision:'Section 8 downside pass',rank:null,
+ next:'Expected '+money(w.expected.net_cf)+'/mo; stressed retained '+money(Math.max(0,s.retained))+'; max modeled offer '+money(r.max_safe_offer)+'. Confirm actual liquidity and execution before purchase.'};
+}
+const section8Winners=()=>state.data.deals.filter(d=>d.section8?.qualifies).map(section8View).sort((a,b)=>Number(b.refi)-Number(a.refi)||(a.refi?Math.max(0,a.cashRemaining)-Math.max(0,b.cashRemaining):(b.coc??0)-(a.coc??0))||b.cf-a.cf||a.cash-b.cash).map((d,i)=>({...d,rank:i+1}));
+const groups=()=>({best:best(),section8:section8Winners(),motivated:state.data.deals.filter(d=>!d.archived&&sellerSignals(d)),pipeline:state.data.deals.filter(d=>!d.archived),saved:state.data.deals.filter(d=>saved(d)),archive:state.data.deals.filter(d=>d.archived)});
 // Selection follows explicit favorites (or the existing legacy favorite state).
 // Aggregate the stored, paired model numbers, not the visible filter results.
 // Missing input must never be silently treated as zero. A negative cash requirement
@@ -723,7 +749,7 @@ function areaLabel(d){
  b.addEventListener('click',()=>chooseArea(dealArea(d)));return b;
 }
 function renderFocus(){
- const node=$('decisionFocus'),top=groups().best[0],data=state.data;node.replaceChildren();node.hidden=!top;
+ const node=$('decisionFocus'),top=state.tab==='section8'?null:groups().best[0],data=state.data;node.replaceChildren();node.hidden=!top;
  if(!top)return;
  const left=el('div'),copy=el('div','focus-copy'),button=el('button','btn primary','Analyze priority');
  left.append(el('div','focus-k','Last-ranked priority'),el('strong','focus-address',top.address));
@@ -732,6 +758,7 @@ function renderFocus(){
  button.type='button';button.addEventListener('click',()=>openDetails(top.id));node.append(left,copy,button);
 }
 function payingLabel(d){
+ if(d.section8View)return 'Voucher contract rent (stressed)';
  const count=d.residents;
  if(!Number.isInteger(count)||count<=0)return 'Paying capacity not established';
  const c=d.ownerWorking?null:d.researchHeadline?d.research?.caretaker:d.research?.primaryCase?.caretaker;
@@ -741,7 +768,7 @@ function payingLabel(d){
 function renderAll(){
  const d=state.data,g=groups();
  renderPlan(d.deals);renderFocus();
- ['best','motivated','pipeline','saved','archive'].forEach(k=>$('n'+k[0].toUpperCase()+k.slice(1)).textContent=g[k].length);
+ ['best','section8','motivated','pipeline','saved','archive'].forEach(k=>$('n'+k[0].toUpperCase()+k.slice(1)).textContent=g[k].length);
  $('lastRefresh').textContent='Synced '+d.refreshedAt;
  const log=d.lastLog;$('logDate').textContent=log?log.date+' · '+log.type:'No scan log yet';$('logResult').textContent=log?log.result:'—';$('logGaps').textContent=log?log.gaps:'';
  renderGeographyFilters();
@@ -753,7 +780,7 @@ function statusSelect(d){
  opts.forEach(v=>s.add(new Option(v,v)));s.value=d.ownerStatus;s.disabled=state.busy;
  s.addEventListener('change',()=>changeStatus(d.id,(getDeal(d.id)||d).ownerStatus,s.value,s));return s;
 }
-const descriptions={best:'Best opportunities',motivated:'Motivated sellers',pipeline:'Deal pipeline',saved:'Saved properties',archive:'Archive'};
+const descriptions={best:'Best opportunities',section8:'Section 8 · conservative winners',motivated:'Motivated sellers',pipeline:'Deal pipeline',saved:'Saved properties',archive:'Archive'};
 function glyph(kind){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
@@ -815,18 +842,18 @@ function conciseDecision(d){
 function availabilityText(d){const value=(d.availability||'').trim();return !value||/^(unverified|unknown)$/i.test(value)?'Unverified':value==='Active'&&!d.checked?'Reported active':value;}
 function availabilityClass(d){return (d.availability||'').toLowerCase()==='active'?' active':/unverified|unknown|reported/i.test(availabilityText(d))?' uncertain':'';}
 function availabilityTitle(d){return 'Listing status: '+availabilityText(d)+(d.checked?' · Last status check: '+d.checked:' · Status check not recorded');}
-function cocLabel(d){return d.ownerWorking?(d.refi?'Working retained CoC':'Working CoC'):d.researchHeadline?'Scenario CoC':d.refi?'Post-refi CoC':'Est. CoC';}
+function cocLabel(d){if(d.section8View)return 'Stressed CoC';return d.ownerWorking?(d.refi?'Working retained CoC':'Working CoC'):d.researchHeadline?'Scenario CoC':d.refi?'Post-refi CoC':'Est. CoC';}
 function cocDisplay(d){return d.refi&&typeof d.cashRemaining==='number'&&d.cashRemaining<=0?'Recovered':pct(d.coc);}
 function sellerSignals(d){const marker=' | Seller signals: ';const v=String(d.next||'').split(marker)[1];const a=Array.isArray(d.research?.signals)?d.research.signals.filter(x=>typeof x==='string'):[];if(v)a.push(...v.split(' | ')[0].split(', '));return [...new Set(a)].join(', ');}
 function motivationLabel(d){const node=el('span','secondary','Seller signals: '+sellerSignals(d));node.title=sellerSignals(d);return node;}
-function fundingLine(d){if(d.archived)return conciseDecision(d);if(d.ownerWorking)return d.ownerInputError?'Owner inputs need review':d.rentInputBasis+' · re-screen pending';if(d.researchHeadline)return 'Conditional: '+(d.funding||'Research case');if(/^pass\b/i.test(d.decision||''))return conciseDecision(d);return d.strategyWarning?'Strategy review needed':d.strategyName?(d.strategyStatus==='research'?'Investigate: ':'Pursue: ')+d.strategyName:d.funding||conciseDecision(d);}
+function fundingLine(d){if(d.section8View)return d.funding;if(d.archived)return conciseDecision(d);if(d.ownerWorking)return d.ownerInputError?'Owner inputs need review':d.rentInputBasis+' · re-screen pending';if(d.researchHeadline)return 'Conditional: '+(d.funding||'Research case');if(/^pass\b/i.test(d.decision||''))return conciseDecision(d);return d.strategyWarning?'Strategy review needed':d.strategyName?(d.strategyStatus==='research'?'Investigate: ':'Pursue: ')+d.strategyName:d.funding||conciseDecision(d);}
 function makeCard(d){
  const card=el('article','listing');card.append(makePhoto(d));const content=el('div','listing-content');
  const priceBlock=el('div','price-block'),price=el('div','price-line'),availability=el('div','listing-status'+availabilityClass(d),availabilityText(d));availability.title=availabilityTitle(d);price.append(el('div','ask-price',money(d.ask)),availability);priceBlock.append(price);
  const target=el('div','target-line',[d.target!==null&&d.target!==undefined&&d.target!==d.ask?'Target '+money(d.target):'',d.refi?'After refi: '+money(Math.max(0,d.cashRemaining))+' retained':''].filter(Boolean).join(' · '));target.title=target.textContent;priceBlock.append(target);content.append(priceBlock);
  const address=el('div','listing-address'),btn=listingLink(d,'address',d.address);const meta=el('div','listing-meta',[d.city+(d.zip?' '+d.zip:''),n(d.beds)+' bd',n(d.baths)+' ba'].join(' · '));meta.title=meta.textContent;address.append(areaLabel(d),btn,meta);if(sellerSignals(d)){meta.textContent+=' · Motivated';meta.title+=' · '+sellerSignals(d);}if(d.ownerWorking){meta.textContent+=' · Owner inputs';meta.title+=' · '+d.rentInputBasis;}else if(d.researchHeadline){meta.textContent+=' · Conditional';meta.title+=' · '+(d.research?.risk||'Unverified scenario');}const basis=el('div','listing-basis',payingLabel(d)+' · '+money(d.rent)+'/mo owner rent');basis.title=basis.textContent+' · '+d.rentInputBasis;address.append(basis);content.append(address);
- const returns=el('div','returns');returns.append(stat(d.ownerWorking?'Working net / mo':'Est. net / mo',money(d.cf),d.cf!==null&&d.cf<0),stat(cocLabel(d),cocDisplay(d),d.coc!==null&&d.coc<0));content.append(returns);
- const costs=el('div','cost-row');costs.append(stat('Cash upfront',money(d.cash)),stat('Rehab',money(d.rehab)));content.append(costs);
+ const returns=el('div','returns');returns.append(stat(d.section8View?'Stressed net / mo':d.ownerWorking?'Working net / mo':'Est. net / mo',money(d.cf),d.cf!==null&&d.cf<0),stat(cocLabel(d),cocDisplay(d),d.coc!==null&&d.coc<0));content.append(returns);
+ const costs=el('div','cost-row');costs.append(stat(d.section8View?'Stressed peak cash':'Cash upfront',money(d.cash)),stat(d.section8View?'Stressed rehab':'Rehab',money(d.rehab)));content.append(costs);
  const verdict=el('div','card-verdict'+(/^pass\b/i.test(d.decision||'')?' blocked':''),fundingLine(d));verdict.title=[fundingLine(d),d.research?.risk,d.confidence,d.refi?'Capital remaining after refi: '+money(Math.max(0,d.cashRemaining)):null].filter(Boolean).join(' · ');content.append(verdict);
  const cue=el('div','decision-cue'),cueText=d.ownerWorking?'Re-screen with saved rent and occupancy':text(d.research?.next||d.next);cue.append(el('strong','','Decision point'),el('span','',cueText));cue.title=cueText;content.append(cue);
  const actions=el('div','card-actions'),details=detailsButton(d,'btn primary');details.append(glyph('arrow'));details.lastChild.style.width='15px';details.lastChild.style.height='15px';actions.append(statusSelect(d),details);content.append(actions);card.append(content);return card;
@@ -843,7 +870,8 @@ function renderRows(){
  $('sectionTitle').textContent=descriptions[state.tab];
  let rows=g[state.tab].filter(d=>(!motivation||Boolean(sellerSignals(d)))&&(!q||[d.address,dealArea(d),d.city,d.zip,d.operator].join(' ').toLowerCase().includes(q))&&(!area||dealArea(d)===area)&&(!city||d.city===city)&&(!rehab||typeof d.rehab==='number'&&d.rehab<=Number(rehab))&&(!cash||typeof d.cash==='number'&&d.cash<=Number(cash))&&(!minCf||typeof d.cf==='number'&&d.cf>=Number(minCf)));
  if(sort==='rank'){rows.sort((a,b)=>(a.rank??9999)-(b.rank??9999)||(state.tab==='motivated'?(b.coc??-Infinity)-(a.coc??-Infinity):0));}else{const desc=sort==='cf'||sort==='coc';rows.sort((a,b)=>{const av=a[sort],bv=b[sort];if(av===null)return bv===null?0:1;if(bv===null)return -1;return desc?bv-av:av-bv;});}
- $('resultCount').textContent=rows.length+' of '+g[state.tab].length+' properties';
+ $('resultCount').textContent=state.tab==='section8'?rows.length+' of '+g.section8.length+' current winners · '+state.data.deals.filter(d=>d.section8?.current).length+' current records':rows.length+' of '+g[state.tab].length+' properties';
+ $('decisionFocus').hidden=state.tab==='section8'||!$('decisionFocus').childElementCount;
  const tbody=$('dealRows'),cards=$('dealCards');tbody.replaceChildren();cards.replaceChildren();
  const cardView=state.view==='cards',mapView=state.view==='map';cards.hidden=!cardView;$('tableView').hidden=state.view!=='table'||!rows.length;$('mapView').hidden=!mapView||!rows.length;
  if(mapView){if(rows.length)renderMap(rows);else leaveMap();}
@@ -858,7 +886,7 @@ function renderRows(){
   const decision=el('td','verdict',fundingLine(d)||'Needs review');if(d.checked)decision.append(el('div','secondary','Checked '+d.checked));tr.append(decision);
   const own=el('td'),actions=el('div','table-actions');actions.append(statusSelect(d),detailsButton(d));own.append(actions);tr.append(own);tbody.append(tr);
  });
- const empty=$('empty');empty.hidden=rows.length>0;if(!rows.length)empty.replaceChildren(el('strong','','No matching properties'),el('div','','Reset filters or switch views.'));
+ const empty=$('empty');empty.hidden=rows.length>0;if(!rows.length)empty.replaceChildren(el('strong','',state.tab==='section8'?'No verified downside winners':'No matching properties'),el('div','',state.tab==='section8'?'Missing, stale, failed and unverified Section 8 records are not ranked. See Scan Log for coverage; zero winners does not mean the whole market was screened.':'Reset filters or switch views.'));
 }
 
 const mapKey=d=>JSON.stringify([d.address||'',d.city||'',d.zip||'']);
@@ -1135,6 +1163,21 @@ function renderAlternativeSection(d){
  wrap.append(t);sc.append(wrap,el('p','secondary','Uses each property’s displayed scenario and peak cash. Conditional returns and capacity require confirmation. Not a recommendation to deploy capital.' ));return sc;
 }
 
+function renderSection8Details(d){
+ const r=d.section8,sc=section('Section 8 · expected and combined downside');
+ if(!r){sc.append(el('p','secondary','No canonical Section 8 underwriting result yet.'));return sc;}
+ sc.append(el('p','secondary',r.status.replaceAll('_',' ')+' · '+r.as_of+(r.current?'':' · stale or unavailable')+' · modeled maximum offer '+money(r.max_safe_offer)));
+ if(r.blockers.length)sc.append(el('p','secondary','Open evidence: '+r.blockers.join(', ')));
+ const wrap=el('div','table-frame'),t=el('table','scenario-table'),h=el('tr');
+ ['Strategy','Case','Net/mo','CoC','Peak cash','Retained','Loan','Rehab'].forEach(k=>h.append(el('th','',k)));t.append(h);
+ r.alternatives.forEach(a=>[['Expected',a.expected],['Downside',a.stress]].forEach(([label,x])=>{
+  if(!x)return;const tr=el('tr');
+  [section8Label(a.strategy)+(a===r.winner?' · selected':''),label+(x.pass?' · pass':' · fail'),money(x.net_cf),x.retained<=0?'Recovered':pct(x.coc),money(x.peak_cash),money(Math.max(0,x.retained)),money(x.loan),money(x.rehab)].forEach(v=>tr.append(el('td','',v)));t.append(tr);
+ }));
+ if(r.alternatives.length){wrap.append(t);sc.append(wrap);}
+ sc.append(el('p','secondary','No automatic offer or guarantee. Confirm actual loan eligibility, portfolio liquidity, legal use, title and scope. All-cash uses total invested cash; BRRRR uses unrecovered capital.'));
+ return sc;
+}
 function renderDetails(data){
  const d=data.deal,f=data.facts,body=$('detailBody');body.replaceChildren();$('detailTitle').textContent=d.address;$('detailKicker').textContent=[dealArea(d),d.city,d.zip,d.rank?'Scout rank '+d.rank:'Property review'].filter(Boolean).join(' / ');
  const actions=el('div','detail-actions'),lab=el('label','','My status');const s=statusSelect(d);s.id='detailStatus';lab.htmlFor=s.id;actions.append(lab,s,makeHeart(d,true));const url=safeUrl(d.url);if(url){const a=el('a','btn small','Open listing ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';actions.append(a);}body.append(actions);
@@ -1144,6 +1187,7 @@ function renderDetails(data){
  if(d.refi)body.append(el('p','secondary','Capital remaining after refi: '+money(Math.max(0,d.cashRemaining))+' · Upfront CoC: '+pct(d.upfrontCoc)+(d.cashRemaining<0?' · Excess recovery: '+money(-d.cashRemaining):'')));
  body.append(el('p','verdict',text(d.confidence)),el('p','secondary','Availability: '+text(d.availability)+' · Last status check: '+text(d.checked)+' · Buy-ready gate: '+text(d.gate)));
  const next=el('div','next-move');next.append(el('h3','','Next move'),el('p','',d.ownerWorking?'Re-screen with saved owner inputs; prior scout action: '+text(d.research?.next||d.next):text(d.research?.next||d.next)));body.append(next);
+ if(state.tab==='section8'||d.section8)body.append(renderSection8Details(d));
  body.append(renderOwnerInputs(data),renderDecisionSection(data),renderStrategySection(data),renderAlternativeSection(d));
  const facts=section('Underwriting inputs');facts.append(el('p','secondary','Base purchase inputs below; selected financing scenarios may differ.'),factGroup([['Asking',money(d.ask)],['Recommended price',money(d.target)],['Bedrooms / baths',n(d.beds)+' / '+n(d.baths)],['Paying residents (displayed case)',n(d.residents)],['Owner rent (recommended)',money(d.rent)],['Gross / resident',money(f.gross)],['Owner share',pct(f.share)],['Closing + hold',money(f.closing)],['Total project cost',money(f.total)],['Taxes / year',money(f.taxes)],['Insurance / year',money(f.insurance)],['Other owner costs / mo',money(f.other)],['Reserve',pct(f.reserve)],['Purchase LTV',pct(f.ltv)],['Interest rate',pct(f.rate)],['Loan',money(f.loan)],['Debt / month',money(f.debt)],['Funding',text(d.funding)]]));body.append(facts);
  const ev=section('Evidence & open risks'),dl=el('dl','evidence'),labels={notes:'Scout notes',why:'Funding rationale',alternative:'Alternative',killer:'Deal killer',ask:'Ask evidence',rehab:'Rehab source',rent:'Rent source',photoReview:'Photo review',rentEvidence:'Rent evidence',seller:'Seller terms',rehabEvidence:'Rehab evidence',funding:'Funding evidence',legal:'Legal capacity'};Object.entries(data.evidence).forEach(([key,val])=>{if(val){const row=el('div');row.append(el('dt','',labels[key]||key),el('dd','',val));dl.append(row);}});if(dl.children.length)ev.append(dl);else ev.append(el('p','secondary','Evidence not yet recorded.'));body.append(ev);
@@ -1152,7 +1196,7 @@ function renderDetails(data){
 function closeDetails(){if(state.busy){notify('Wait for the current save to finish.');return;}const draft=state.noteDraft;if(draft&&draft.element.value!==draft.original&&!confirm('Discard the unsaved note?'))return;$('details').close();}
 $('closeDetails').addEventListener('click',closeDetails);$('details').addEventListener('cancel',e=>{e.preventDefault();closeDetails();});$('details').addEventListener('close',()=>{state.detailId=null;state.noteDraft=null;state.detailSeq++;});
 $('refresh').addEventListener('click',()=>load());$('clearFilters').addEventListener('click',()=>{['search','area','city','rehab','cash','minCf','motivation'].forEach(x=>$(x).value='');$('sort').value='rank';if(state.data)renderGeographyFilters();renderRows();});
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b||!state.data)return;state.tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderRows();});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b||!state.data)return;state.tab=b.dataset.tab;if(state.tab==='section8'){['search','area','city','rehab','cash','minCf','motivation'].forEach(x=>$(x).value='');$('sort').value='rank';}document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderRows();});
 $('planSaved').addEventListener('click',()=>{if(state.data)document.querySelector('[data-tab=saved]').click();});
 $('area').addEventListener('change',()=>{if(state.data)renderGeographyFilters();renderRows();});$('search').addEventListener('input',renderRows);['city','rehab','cash','minCf','motivation','sort'].forEach(x=>$(x).addEventListener('change',renderRows));
 $('viewToggle').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;state.view=b.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderRows();});
