@@ -120,9 +120,12 @@ class GoogleSheets:
         # Read the installed owner-input extension without assuming it exists on legacy sheets.
         meta=http_json(self.base+'?'+urlencode({'fields':'sheets(properties(title,gridProperties(rowCount,columnCount))'}),self.token)
         deal_grid=next((s["properties"]["gridProperties"] for s in meta.get("sheets",[]) if s["properties"]["title"]=="Deals"),{})
-        width=min(75,max(71,deal_grid.get("columnCount",71)))
-        end={71:"BS",72:"BT",73:"BU",74:"BV",75:"BW"}[width]
-        deals=self.pad(self.values('Deals!A1:'+end+'400','FORMULA'),400,width)
+        rows=deal_grid.get("rowCount")
+        width=deal_grid.get("columnCount")
+        if type(rows) is not int or not 2<=rows<=20000 or type(width) is not int or not 70<=width<=76:
+            raise ValueError("Deals grid capacity/schema unsupported; never truncate a snapshot")
+        end={70:"BR",71:"BS",72:"BT",73:"BU",74:"BV",75:"BW",76:"BX"}[width]
+        deals=self.pad(self.values('Deals!A1:'+end+str(rows),'FORMULA'),rows,width)
         best=self.pad(self.values("'BEST OPPORTUNITIES'!A4:P150"),147,16)
         finance=self.pad(self.values("'Financing Options'!A1:W200",'FORMULA'),200,23)
         sn=make_snapshot(deals,best,finance)
@@ -140,7 +143,9 @@ class GoogleSheets:
         sn=self.snapshot()
         rows=len(sn["strategy_grid"]) if "strategy_grid" in sn else 200
         cols="AN" if "strategy_grid" in sn else "W"
-        return self.values('Deals!A1:BS400'),self.values("'Financing Options'!A1:"+cols+str(rows))
+        deals=sn["deals_grid"]
+        end={70:"BR",71:"BS",72:"BT",73:"BU",74:"BV",75:"BW",76:"BX"}[len(deals[0])]
+        return self.values('Deals!A1:'+end+str(len(deals))),self.values("'Financing Options'!A1:"+cols+str(rows))
     def log(self,values):
         return self.apply([{'appendCells':{'sheetId':SHEETS['Scan Log'],'rows':[{'values':[{'userEnteredValue':{'numberValue':v} if type(v) in (int,float) else {'stringValue':str(v)}} for v in values]}],'fields':'userEnteredValue'}}])
 

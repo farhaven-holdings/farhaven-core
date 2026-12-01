@@ -53,3 +53,26 @@ class CandidateSyncTests(unittest.TestCase):
         self.assertTrue(r["candidate_requests"])
         self.assertFalse(r["write_plan"]["ready"])
         self.assertFalse(r["result"]["layout_research_queue"])
+
+    def test_capacity_beyond_legacy_500_and_template_protection(self):
+        from watchlist_sync import free_deals_rows, linked_rent_formula
+        sn=full_snapshot()
+        header=sn["deals_grid"][0]+[""]*6
+        header[73:76]=["Resident slots (before caretaker)","Live-in caretaker","Section 8 downside research (JSON)"]
+        sn["deals_grid"][0]=header
+        # Synthetic gap rows without formula templates must not be used.
+        sn["deals_grid"].extend([[""]*76 for _ in range(1353)])
+        for j in range(4):
+            row=[""]*76
+            for c in DEALS_FORMULA_COLUMNS|{9,50}:row[c-1]='=IF(TRUE,0,"")'
+            row[74]=False
+            sn["deals_grid"].append(row)
+        sn["deals_grid"][1355][75]="protected research"
+        self.assertEqual(free_deals_rows(sn["deals_grid"]),[1357,1358,1359])
+        plan=plan_candidate_writes(self.result(),CONFIG,sn,STAMP)
+        self.assertTrue(plan["ready"],plan)
+        self.assertEqual([x["row"] for x in plan["expected_candidates"]],[1357,1358,1359])
+        self.assertEqual(len([u for u in plan["updates"] if u["column"]==75 and u["value"] is True]),3)
+        self.assertNotIn("$500",linked_rent_formula(4))
+        self.assertIn("Deals!$A$2:$A",linked_rent_formula(4))
+        self.assertTrue(batch_requests(plan,{"Deals":101},sn))

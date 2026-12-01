@@ -12,7 +12,7 @@ from seller_motivation import summary as motivation_summary
 from filter_deals import number, property_key
 from publication import arithmetic_ok, current_status, instant, https
 from watchlist_plan import owner_snapshot
-from watchlist_sync import at, populated, cell, digest, DEALS_EXPECTED, DEALS_FORMULA_COLUMNS, FINANCE_HEADER, occupancy_schema, linked_rent_formula
+from watchlist_sync import at, populated, cell, digest, DEALS_EXPECTED, DEALS_FORMULA_COLUMNS, FINANCE_HEADER, occupancy_schema, linked_rent_formula, free_deals_rows
 from execution_risk import assess
 from datetime import date
 from listing_photos import valid_photo, photo_url, PHOTO_HEADER
@@ -25,7 +25,7 @@ def same(a,b):
 
 def owned_preliminary(old, finance, pid, best_ids):
     # A formula-linked Best entry would otherwise change indirectly without publication.
-    if has_override(old) or populated(at(old,72)) or pid in best_ids or not pid.startswith("CORE-") or not str(at(old,39) or "").startswith("PRELIMINARY"):
+    if has_override(old) or populated(at(old,72)) or populated(at(old,74)) or at(old,75) is False or pid in best_ids or not pid.startswith("CORE-") or not str(at(old,39) or "").startswith("PRELIMINARY"):
         return False
     # A display-only thumbnail does not establish condition or underwriting.
     if populated(at(old,44)) and not photo_url(at(old,44)):
@@ -49,9 +49,7 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
     if len(occupied)!=len(ids):
         raise ValueError("Canonical identity count mismatch")
     locations={str(at(deals[i-1],1)):i for i in occupied}
-    free=[i for i in range(2,min(len(deals)+1,501)) if i not in occupied and
-          all(isinstance(at(deals[i-1],c),str) and at(deals[i-1],c).startswith("=") for c in DEALS_FORMULA_COLUMNS) and
-          not any(populated(v) for c,v in enumerate(deals[i-1],1) if c not in DEALS_FORMULA_COLUMNS)]
+    free=free_deals_rows(deals)
     properties={property_key(r["property"]):r["property"] for r in result["rows"] if property_key(r["property"])}
     updates=[]; expected=[]; retained=[]; unresolved=[]; refreshed=[]; expected_photos=[]; strategy_refresh=[]
     photo_column_ready=at(deals[0],44)==PHOTO_HEADER
@@ -146,6 +144,8 @@ def plan_candidate_writes(result,config,snapshot,scanned_at):
             if slots is not None:
                 d[74]=slots if slots!=x.get("bedrooms") else ""
                 d[9]=f'=IF($A{i}="","",IF(ISNUMBER($BV{i}),MAX(0,$BV{i}-IF(AND(ISLOGICAL($BW{i}),NOT($BW{i})),0,1)),IF(ISNUMBER($G{i}),MAX(0,$G{i}-IF(AND(ISLOGICAL($BW{i}),NOT($BW{i})),0,1)),"")))'
+        if not existing and occupancy_schema(deals):
+            d[75]=True
         if existing:
             if not modeled:
                 retained.append({"key":key,"id":pid,"row":i,"owner_status":owner,"reason":"no safe comparable scenario"})
