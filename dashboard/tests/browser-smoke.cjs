@@ -17,6 +17,8 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
     {id:'P2',address:'456 Oak Avenue',research:{v:1,date:'2026-11-28',basis:'Synthetic research',signals:['price reduction']},city:'Wyandotte',area:'Downriver',zip:'48192',beds:5,baths:2,availability:'Unverified',stage:'REVIEW',decision:'REVIEW',ownerStatus:'Interested',ask:169900,target:169900,rehab:10000,cash:51077,cf:1941,coc:.456,rent:4000,confidence:'Synthetic preview only',next:'Confirm legal rooms.',rank:2,archived:false,gate:'NEEDS PROOF'},
     {id:'P3',url:'javascript:alert(1)',address:'789 Pine Road',city:'Southfield',area:'Oakland',beds:4,baths:1,availability:'Unverified',stage:'REVIEW',decision:'REVIEW',ownerStatus:'New',ask:162000,target:150000,rehab:8000,cash:47000,cf:1329,coc:.337,rent:3200,rank:3,archived:false,photo:'https://images.example.test/broken.jpg'},
     {id:'P4',address:'555 Forest Lane',city:'Detroit',area:'Detroit',beds:4,baths:2,availability:'Unverified',stage:'PASS',decision:'PASS - full gut rehab',ownerStatus:'New',ask:45000,rehab:60000,cash:105000,cf:800,coc:.09,rank:null,archived:true}];
+  const datedCase={strategy:'all_cash',price:124900,expected:{rent:1400,rehab:25000,peak_cash:155000,retained:155000,net_cf:500,coc:.0387,months:3},stress:{rent:1260,rehab:31250,peak_cash:165000,retained:165000,net_cf:300,coc:.0218,months:5}};
+  deals[0].section8={as_of:'2026-11-30',status:'fails_stress',current:false,researchVisible:true,qualifies:false,modeled:false,negotiation:false,alternatives:[datedCase],inputs:{arv:130000},blockers:['scope_verified']};
   const notes={},favorites={};const isSaved=d=>Object.hasOwn(favorites,d.id)?favorites[d.id]:['Interested','Investigating','Offer Sent','Under Contract','Hold'].includes(d.ownerStatus);const data=()=>({deals:JSON.parse(JSON.stringify(deals.map(d=>({...d,saved:isSaved(d)})))),bestIds:['P1','P2','P3'],ownerStates:['New','Interested','Investigating','Offer Sent','Under Contract','Hold','Pass','Closed'],guidance:'Historical replay preview; status, rent, rehab and funding require verification.',refreshedAt:'Nov 26, 10:00 AM ET',section8Log:{date:'2026-11-30',result:'PARTIAL — 1,244 preliminary records; zero persisted',gaps:'Long diagnostic details requiring expansion. '.repeat(90)},lastLog:{date:'2026-11-26',type:'Synthetic fixture',result:'Preview data only',gaps:'No live requests.'}});
   window.mapRequests=[];window.failMap=false;
   function mockMap(request){
@@ -46,6 +48,12 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  assert.equal(await page.locator('#section8Controls').isVisible(),false,'Section 8 controls hidden on Best');
  await page.locator('[data-tab=section8]').click();
  await page.locator('#section8Controls').waitFor();
+ assert.equal(await page.locator('#section8Class').inputValue(),'research');
+ assert.equal(await page.locator('#dealCards .listing').count(),1);
+ assert.match(await page.locator('#dealCards .listing').textContent(),/Dated research 2026-11-30/);
+ await page.locator('#section8Class').selectOption('passes');
+ assert.equal(await page.locator('#dealCards .listing').count(),0);
+ await page.locator('#section8Class').selectOption('research');
  assert.match(await page.locator('#section8LastScan').textContent(),/1,244 preliminary/);
  assert.equal(await page.locator('#section8Details').evaluate(e=>e.open),false);
  assert.ok((await page.locator('#section8Controls').boundingBox()).height<150,'Long diagnostics must not push results down');
