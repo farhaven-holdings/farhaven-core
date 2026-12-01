@@ -131,17 +131,18 @@ def pair(e,price,policy,lender=None,target=0,bridge=None):
             "funding_verified":(lender is None or lender.get("eligible") is True) and (bridge is None or bridge.get("eligible") is True)}
 
 def safe_offer(e,ask,policy,lender,target,bridge):
-    # Use the exact same pair and price-dependent fees. Minimum bridge size can
-    # make the feasible interval nonmonotonic, so only cash or cash BRRRR has
-    # a solved ceiling; bridge offers remain as-listed until individually verified.
+    # At fixed permanent debt, price-dependent costs are monotone above
+    # the minimum price needed to meet BOTH bridge draw minimums.
+    lo,hi=1,int(policy["offer_search_limit"])
     if bridge is not None:
-        return ask if pair(e,ask,policy,lender,target,bridge)["pass"] else None
-    lo,hi=0,int(policy["offer_search_limit"])
-    if not pair(e,1,policy,lender,target)["pass"]:
+        for stress in (False,True):
+            rehab=costs(e,policy,stress,True,lender)["rehab"]
+            lo=max(lo,math.ceil((bridge["minimum_loan"]-rehab*bridge["rehab_ltv"])/bridge["purchase_ltv"]))
+    if lo>hi or not pair(e,lo,policy,lender,target,bridge)["pass"]:
         return None
     while lo<hi:
         mid=(lo+hi+1)//2
-        if pair(e,mid,policy,lender,target)["pass"]:
+        if pair(e,mid,policy,lender,target,bridge)["pass"]:
             lo=mid
         else:
             hi=mid-1
@@ -186,15 +187,18 @@ def screen(p,e,policy,as_of,scanned_at=None):
             result["blockers"].append(k)
     if e.get("observed_on")!=as_of.isoformat():
         result["blockers"].append("dated_current_inputs_required")
+    result["inputs"]={k:e[k] for k in (*COSTS,*SOURCES,"arv","arv_source","refi_fee","lender","bridge","observed_on","scope_verified","rent_verified","tax_verified","insurance_verified","legal_verified","title_verified","arv_verified","refinance_unavailable_source") if k in e}
     cases=[pair(e,ask,policy)]
     best_by_strategy={"all_cash":cases[0]}
     max_offer=safe_offer(e,ask,policy,None,0,None)
     offer_strategy="all_cash" if max_offer else None
+    offers={"all_cash":pair(e,max_offer,policy)} if max_offer else {}
     l=e.get("lender")
     if numeric(e.get("arv")) and e["arv"]>0 and numeric(e.get("refi_fee")) and present(e.get("arv_source")) and lender_valid(l):
         c=costs(e,policy,False,True,l)
         maximum=math.floor(loan_limit(e,c,l,policy,False))
-        targets={int(l["minimum_loan"]),maximum}
+        stress_max=math.floor(loan_limit(e,costs(e,policy,True,True,l),l,policy,True))
+        targets={math.ceil(l["minimum_loan"]),maximum,stress_max}
         step=policy["loan_step"]
         targets.update(range(math.ceil(l["minimum_loan"]/step)*step,maximum+1,step))
         for t in sorted(x for x in targets if l["minimum_loan"]<=x<=maximum):
@@ -207,8 +211,11 @@ def screen(p,e,policy,as_of,scanned_at=None):
                 if old is None or (case["pass"],rank_key(case))>(old["pass"],rank_key(old)):
                     best_by_strategy[key]=case
                 ceiling=safe_offer(e,ask,policy,l,t,bridge)
-                if ceiling is not None and (max_offer is None or ceiling>max_offer):
-                    max_offer,offer_strategy=ceiling,key
+                if ceiling is not None:
+                    if key not in offers or ceiling>offers[key]["price"]:
+                        offers[key]=pair(e,ceiling,policy,l,t,bridge)
+                    if max_offer is None or ceiling>max_offer:
+                        max_offer,offer_strategy=ceiling,key
         if "cash_brrrr" not in best_by_strategy:
             result["blockers"].append("no_eligible_refinance_balance")
     else:
@@ -217,9 +224,12 @@ def screen(p,e,policy,as_of,scanned_at=None):
     result["alternatives"]=cases
     result["max_safe_offer"]=max_offer
     result["max_offer_strategy"]=offer_strategy
+    result["offer_cases"]=list(offers.values())
+    result["max_safe_offer_by_strategy"]={k:v["price"] for k,v in offers.items()}
+    result["negotiation_case"]=offers.get(offer_strategy) if max_offer is not None and max_offer<ask else None
     pass_cases=[x for x in cases if x["pass"]]
     if not pass_cases:
-        result["status"]="conditional_offer" if max_offer is not None and max_offer<ask else "fails_stress"
+        result["status"]="conditional_offer" if max_offer is not None and max_offer<ask else "needs_evidence" if "refinance_needs_arv_fees_and_lender_terms" in result["blockers"] else "fails_stress"
         return result
     # A verified viable option wins over an unverified loan; otherwise keep
     # refi as the default modeled strategy, never pretend that it is approved.
@@ -257,7 +267,7 @@ def scan(properties, evidence, policy, as_of, scanned_at=None):
         else:
             results[key]=item
     records=list(results.values())
-    winners=sorted([r for r in records if r["status"]=="verified_model_pass"],key=lambda r:rank_key(r["winner"]),reverse=True)
+    winners=sorted([r for r in records if r["status"] in {"verified_model_pass","modeled_pass_needs_proof"} and not set(r["blockers"]) & {"fresh_direct_availability_required","dated_current_inputs_required","conflicting_duplicate_ask"}],key=lambda r:rank_key(r["winner"]),reverse=True)
     return {"version":VERSION,"records":records,"winners":winners,
             "counts":{s:sum(r["status"]==s for r in records) for s in sorted({r["status"] for r in records})},
             "note":"Per-property financial screen only; no purchase authority, full-market coverage or publication claim."}

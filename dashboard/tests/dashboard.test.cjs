@@ -230,6 +230,9 @@ test('Section 8 display is independent of operator math and rejects stale or tam
  const r={version:'section8-v1.0',property_id:'P1',address:d.address,zip:d.zip,ask_basis:d.ask,as_of:'2026-11-30',status:'verified_model_pass',blockers:[],winner,alternatives:[winner]};
  const read=(record,deal=d,day='2026-11-30')=>f.c.section8Record_(JSON.stringify(record),deal,day);
  assert.equal(read(r).qualifies,true);
+ assert.equal(read({...r,status:'modeled_pass_needs_proof',blockers:['scope_verified']}).modeled,true);
+ assert.equal(read({...r,status:'modeled_pass_needs_proof',blockers:['fresh_direct_availability_required']}).modeled,false);
+ assert.equal(read({...r,status:'conditional_offer',winner:null,max_safe_offer:19000,negotiation_case:{...winner,price:19000}}).negotiation,true);
  assert.equal(read(r,d,'2026-12-01').qualifies,false);
  assert.equal(read(r,{...d,ask:21000}),null);
  assert.equal(read(r,{...d,ownerStatus:'Pass'}).qualifies,false);
