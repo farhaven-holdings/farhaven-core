@@ -90,4 +90,12 @@ def validate_config(c):
         require(sum(x["city"]==e["insurance_reference_city"] and number(x.get(key)) and x[key]>0 for x in e["insurance_samples"])>=model["minimum_paired_samples"],"Insufficient paired insurance samples: "+key)
     require(all(not x.get("above_grade_sqft") or x.get("size_source") for x in e["insurance_samples"]),"Missing insurance size provenance")
     require(abs(sum(e["master_lease_reserve_breakdown"].values())-c["reserve_rate"])<1e-9,"Reserve components must equal configured reserve")
+    s=c.get("section8")
+    if s is not None:
+        require(s.get("version")=="section8-v1.0" and bool(s.get("zips")) and len(s["zips"])==len(set(s["zips"])) and all(isinstance(z,str) and len(z)==5 and z.isdigit() for z in s["zips"]),"Invalid Section 8 scope")
+        require(s.get("property_types")==["singleFamily","multiFamily","townhome"],"Invalid Section 8 property types")
+        for key in ("base_cf","stress_cf","base_coc","stress_coc","base_retained","stress_retained","base_reserve","stress_reserve","arv_haircut","rent_haircut","rehab_overrun_min","rehab_overrun_fraction","tax_stress","insurance_stress","fee_stress","base_ltv","stress_ltv","rate_stress","bridge_rate_stress","base_rent_months","stress_rent_months","base_refi_months","stress_refi_months","base_cycle_months","stress_cycle_months","starting_cash","liquidity_reserve","max_peak_cash","loan_step","offer_search_limit","provider_cap","max_split_depth","discovery_split_at"):
+            require(number(s.get(key)),"Invalid Section 8 policy "+key)
+        require(0<s["stress_cf"]<=s["base_cf"] and 0<s["stress_coc"]<=s["base_coc"] and 0<s["base_retained"]<=s["stress_retained"] and 0<=s["base_reserve"]<=s["stress_reserve"]<1 and 0<s["stress_ltv"]<=s["base_ltv"]<=1 and 0<=s["arv_haircut"]<1 and 0<=s["rent_haircut"]<1,"Invalid Section 8 downside thresholds")
+        require(s["starting_cash"]-s["liquidity_reserve"]==s["max_peak_cash"]>0 and all(type(s[k]) is int and s[k]>0 for k in ("loan_step","offer_search_limit","provider_cap","max_split_depth","discovery_split_at")),"Invalid Section 8 liquidity or search settings")
     return c
