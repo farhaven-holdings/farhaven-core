@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-28.v20",
+  "version": "2026-11-30.v20",
   "owner_share": 0.4,
   "reserve_rate": 0.1,
   "min_monthly_cash_flow": 1000,
@@ -328,7 +328,6 @@
   },
   "watchlist": {
     "canonical_spreadsheet_id": "1TWkwM9AneI_1ueeb6y4EbbbkWyQb9m6itDNV60c5Sjw",
-    "retired_spreadsheet_id": "1OTdmnO-JEY3KsLXBw1_OFsAbKOkkAY50nZJq4j4UqQw",
     "mode": "shadow_read_only",
     "live_writer_enabled": false
   },
@@ -427,5 +426,60 @@
     "max_rank_bonus": 0.02,
     "note": "Provisional ranking preference only, not financial return or probability; no changes to $10k unaccepted discount limit, funding, full-gut, legal capacity or publication rules."
   },
-  "default_live_in_caretaker": true
+  "default_live_in_caretaker": true,
+  "section8": {
+    "version": "section8-v1.0",
+    "zips": [
+      "48219",
+      "48221",
+      "48223",
+      "48224",
+      "48227",
+      "48228",
+      "48203",
+      "48235",
+      "48238",
+      "48239",
+      "48240"
+    ],
+    "property_types": [
+      "singleFamily",
+      "multiFamily",
+      "townhome"
+    ],
+    "base_cf": 350,
+    "stress_cf": 150,
+    "base_coc": 0.3,
+    "stress_coc": 0.2,
+    "base_retained": 5000,
+    "stress_retained": 10000,
+    "base_reserve": 0.24,
+    "stress_reserve": 0.3,
+    "arv_haircut": 0.15,
+    "rent_haircut": 0.1,
+    "rehab_overrun_min": 5000,
+    "rehab_overrun_fraction": 0.25,
+    "tax_stress": 0.2,
+    "insurance_stress": 0.15,
+    "fee_stress": 0.2,
+    "base_ltv": 0.75,
+    "stress_ltv": 0.7,
+    "rate_stress": 0.01,
+    "bridge_rate_stress": 0.02,
+    "base_rent_months": 3,
+    "stress_rent_months": 5,
+    "base_refi_months": 1.5,
+    "stress_refi_months": 2.5,
+    "base_cycle_months": 5,
+    "stress_cycle_months": 8,
+    "starting_cash": 150000,
+    "liquidity_reserve": 25000,
+    "max_peak_cash": 125000,
+    "loan_step": 500,
+    "offer_search_limit": 1000000,
+    "provider_cap": 100,
+    "max_split_depth": 16,
+    "discovery_split_at": 50000,
+    "notes": "Owner Section 8 downside underwriting standard Nov 30. Separate from operator metrics. Peak limit is a single-property planning ceiling, not live portfolio liquidity. All-cash exemption to BRRRR cash-retention caps requires both expected and stressed cash flow and yield floors. No rent/ARV/financing invented. Screen all accessible active residential results; 48228 review individually. No change to operator policy or publication lock."
+  }
 }

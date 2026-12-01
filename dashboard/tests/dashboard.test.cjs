@@ -221,3 +221,19 @@ test('caretaker defaults on, persistent checkbox toggles calculated rent and pre
  assert.throws(()=>f.c.setDealStatus('P1',r[72],{mode:'auto',amount:null,paying:4,source:'',capacity:null,caretaker:false,occupancyExpected:{capacity:null,caretaker:false}},'underwriting'),/Occupancy changed/);
  assert.ok(f.writes.every(x=>x[0]==='Deals'&&x[1]===2&&[73,74,75].includes(x[2])));
 });
+
+test('Section 8 display is independent of operator math and rejects stale or tampered winners',()=>{
+ const f=fake(),d={id:'P1',address:'123 Test St',zip:'48235',ask:20000,availability:'Active',ownerStatus:'New'};
+ const expected={rent:1800,rehab:5000,all_in:35000,peak_cash:32000,loan:35000,retained:0,net_cf:500,noi:745,debt:245,coc:null,pass:true};
+ const stress={rent:1620,rehab:10000,all_in:44000,peak_cash:40400,loan:35000,retained:9000,net_cf:250,noi:519,debt:269,coc:250*12/9000,pass:true};
+ const winner={strategy:'cash_brrrr',price:20000,expected,stress,pass:true,funding_verified:true};
+ const r={version:'section8-v1.0',property_id:'P1',address:d.address,zip:d.zip,ask_basis:d.ask,as_of:'2026-11-30',status:'verified_model_pass',blockers:[],winner,alternatives:[winner]};
+ const read=(record,deal=d,day='2026-11-30')=>f.c.section8Record_(JSON.stringify(record),deal,day);
+ assert.equal(read(r).qualifies,true);
+ assert.equal(read(r,d,'2026-12-01').qualifies,false);
+ assert.equal(read(r,{...d,ask:21000}),null);
+ assert.equal(read(r,{...d,ownerStatus:'Pass'}).qualifies,false);
+ assert.equal(read({...r,blockers:['title']}).qualifies,false);
+ assert.equal(read({...r,winner:{...winner,stress:{...stress,retained:15000}}}).qualifies,false);
+ assert.equal(read({...r,winner:{...winner,stress:{...stress,coc:.99}}}).qualifies,false);
+});
