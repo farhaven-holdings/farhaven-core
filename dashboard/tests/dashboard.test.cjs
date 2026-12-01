@@ -234,6 +234,12 @@ test('Section 8 display is independent of operator math and rejects stale or tam
  assert.equal(read({...r,status:'modeled_pass_needs_proof',blockers:['fresh_direct_availability_required']}).modeled,false);
  assert.equal(read({...r,status:'conditional_offer',winner:null,max_safe_offer:19000,negotiation_case:{...winner,price:19000}}).negotiation,true);
  assert.equal(read(r,d,'2026-12-01').qualifies,false);
+ assert.equal(read(r,d,'2026-12-01').researchVisible,true);
+ assert.equal(read(r,d,'2026-12-01').modeled,false);
+ assert.equal(read(r,d,'2026-12-01').negotiation,false);
+ assert.equal(read(r,{...d,ownerStatus:'Pass'},'2026-12-01').researchVisible,false);
+ assert.equal(read(r,{...d,availability:'Sold'},'2026-12-01').researchVisible,false);
+ assert.equal(read(r,d,'2026-11-29').researchVisible,false);
  assert.equal(read(r,{...d,ask:21000}),null);
  assert.equal(read(r,{...d,ownerStatus:'Pass'}).qualifies,false);
  assert.equal(read({...r,blockers:['title']}).qualifies,false);
