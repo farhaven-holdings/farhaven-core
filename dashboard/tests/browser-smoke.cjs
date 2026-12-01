@@ -48,8 +48,12 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  assert.equal(await page.locator('#section8Controls').isVisible(),false,'Section 8 controls hidden on Best');
  await page.locator('[data-tab=section8]').click();
  await page.locator('#section8Controls').waitFor();
- assert.equal(await page.locator('#section8Class').inputValue(),'research');
+ assert.equal(await page.locator('#section8Class').inputValue(),'top');
+ assert.equal(await page.locator('#dealCards .listing').count(),0);
+ await page.locator('#section8Class').selectOption('research');
  assert.equal(await page.locator('#dealCards .listing').count(),1);
+ assert.match(await page.locator('#dealCards .section8-comparison').textContent(),/Cash vs BRRRR/);
+ assert.match(await page.locator('#dealCards .section8-comparison').textContent(),/Not underwritten at this price/);
  assert.match(await page.locator('#dealCards .listing').textContent(),/Dated research 2026-11-30/);
  await page.locator('#section8Class').selectOption('passes');
  assert.equal(await page.locator('#dealCards .listing').count(),0);
