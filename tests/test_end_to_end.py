@@ -68,3 +68,20 @@ class EndToEnd(unittest.TestCase):
         _,_,source,n=rentcast_collect(self.config,self.path,ledger,'test',1,self.today,fake)
         self.assertEqual(n,1);self.assertEqual(source[0]['status'],'provider_complete');self.assertEqual(json.loads(ledger.read_text())['remaining_calls'],0)
         self.assertEqual(rentcast_collect(self.config,self.path,ledger,'test',1,self.today,fake)[3],0)
+
+    def test_native_snapshot_reads_entire_deals_grid_and_bx(self):
+        from unittest.mock import patch
+        from end_to_end import GoogleSheets, MASTER_ID
+        metadata={"sheets":[{"properties":{"title":"Deals","gridProperties":{"rowCount":1355,"columnCount":76}}}]}
+        calls=[]
+        def values(r,render="UNFORMATTED_VALUE"):
+            calls.append((r,render))
+            return []
+        client=GoogleSheets(MASTER_ID,"test")
+        with patch("end_to_end.http_json",return_value=metadata), patch.object(client,"values",side_effect=values):
+            snap=client.snapshot()
+            self.assertEqual(len(snap["deals_grid"]),1355)
+            self.assertEqual(len(snap["deals_grid"][0]),76)
+            self.assertIn(("Deals!A1:BX1355","FORMULA"),calls)
+            client.readback()
+            self.assertIn(("Deals!A1:BX1355","UNFORMATTED_VALUE"),calls)

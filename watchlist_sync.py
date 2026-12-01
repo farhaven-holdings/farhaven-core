@@ -25,6 +25,27 @@ def at(row,col):
 def populated(value):
     return value is not None and value!=""
 
+def formula_ready_deals_row(row, caretaker=False):
+    """Only blank identity/input rows with a complete native formula template.
+    A migrated blank row may have formulas I/AX and a default checkbox in BW;
+    never treat owner notes, overrides, favorite state or BX research as free.
+    """
+    if not all(isinstance(at(row,c),str) and at(row,c).startswith("=") for c in DEALS_FORMULA_COLUMNS):
+        return False
+    for c,v in enumerate(row,1):
+        if c in DEALS_FORMULA_COLUMNS or not populated(v):
+            continue
+        if caretaker and c in {9,50} and isinstance(v,str) and v.startswith("="):
+            continue
+        if caretaker and c==75 and type(v) is bool:
+            continue
+        return False
+    return True
+
+def free_deals_rows(grid):
+    caretaker=occupancy_schema(grid)
+    return [i for i,row in enumerate(grid[1:],2) if formula_ready_deals_row(row,caretaker)]
+
 def cell(sheet,row,col,value,formula=False):
     return {"sheet":sheet,"row":row,"column":col,"value":value,"formula":formula}
 
@@ -49,6 +70,7 @@ def plan_writes(result,config,snapshot,scanned_at):
         raise ValueError("Canonical rows no longer match IDs")
     updates=[]
     occupied={i for i,r in enumerate(deals[1:],2) if populated(at(r,1))}
+    free=free_deals_rows(deals)
     finance_row=max([1]+[i for i,r in enumerate(finance[1:],2) if any(populated(v) for v in r)])+1
     selected=preview["publish_best"]
     if len(selected)>config["shortlist_limit"]:
@@ -72,19 +94,18 @@ def plan_writes(result,config,snapshot,scanned_at):
         pid=ids.get(key,"CORE-"+hashlib.sha256(key.encode()).hexdigest()[:16].upper())
         pids.append((pid,pick["owner_status"]))
         p=next(r["property"] for r in result["rows"] if property_key(r["property"])==key)
-        if pid in locations:
+        is_new=pid not in locations
+        if not is_new:
             row=locations[pid]
             old=deals[row-1]
             # Owner inputs affect research only until the native formula mapping is reconciled.
-            if populated(at(old,73)) or at(old,75) is False:
+            if populated(at(old,73)) or populated(at(old,74)) or at(old,75) is False:
                 return {"ready":False,"reason":"owner_underwriting_inputs_require_native_reconciliation","updates":[]}
             # Never replace a verified operator/lender/contractor underwriting with provisional numbers.
             if populated(at(old,20)) or any(at(old,col) in {"Written operator terms","Signed lease","Market rent verified","Contractor bid","Lender quote","Cash verified","Seller financing verified","Offer/terms confirmed"} for col in (62,63,64,65)):
                 return {"ready":False,"reason":"existing_verified_terms_need_explicit_reconciliation","updates":[]}
         else:
-            row=next((i for i in range(2,min(len(deals)+1,501)) if i not in occupied and
-                       all(isinstance(at(deals[i-1],c),str) and at(deals[i-1],c).startswith("=") for c in DEALS_FORMULA_COLUMNS) and
-                       not any(populated(v) for c,v in enumerate(deals[i-1],1) if c not in DEALS_FORMULA_COLUMNS)),None)
+            row=free.pop(0) if free else None
             if row is None:
                 return {"ready":False,"reason":"no_safe_preformatted_deals_row","updates":[]}
             occupied.add(row);locations[pid]=row
@@ -131,6 +152,8 @@ def plan_writes(result,config,snapshot,scanned_at):
         if at(deals[0],74)=="Resident slots (before caretaker)" and at(deals[0],75)=="Live-in caretaker" and base["operator_model"]=="independent_living_default" and base.get("resident_slots") is not None:
             data[74]=base["resident_slots"] if base["resident_slots"]!=p.get("bedrooms") else ""
             data[9]=f'=IF($A{row}="","",IF(ISNUMBER($BV{row}),MAX(0,$BV{row}-IF(AND(ISLOGICAL($BW{row}),NOT($BW{row})),0,1)),IF(ISNUMBER($G{row}),MAX(0,$G{row}-IF(AND(ISLOGICAL($BW{row}),NOT($BW{row})),0,1)),"")))'
+        if is_new and occupancy_schema(deals):
+            data[75]=True
         updates.extend(cell("Deals",row,c,v,formula=isinstance(v,str) and v.startswith("=")) for c,v in data.items())
         # Preserve prior financing cases, demote only prior selection.
         for i,old in enumerate(finance[1:],2):
@@ -156,6 +179,11 @@ def plan_writes(result,config,snapshot,scanned_at):
         old=best_formulas[j+1] if len(best_formulas)>j+1 else []
         if not all(isinstance(at(old,c),str) and at(old,c).startswith("=") for c in BEST_FORMULA_COLUMNS):
             return {"ready":False,"reason":"best_formulas_missing","updates":[]}
+        # Refuse to publish an ID beyond the native formula lookup until the
+        # lookup migration is independently verified. No blank financial cards.
+        if j<len(pids) and locations[pids[j][0]]>500:
+            if any("Deals!" in at(old,c) and "$500" in at(old,c) for c in BEST_FORMULA_COLUMNS):
+                return {"ready":False,"reason":"best_lookup_capacity_migration_required","updates":[]}
         pid,owner=pids[j] if j<len(pids) else ("","")
         updates.extend([cell("BEST OPPORTUNITIES",row,2,owner),cell("BEST OPPORTUNITIES",row,16,pid)])
     # Collapse duplicate cell writes (same owner status persisted and selected).
@@ -173,7 +201,7 @@ def occupancy_schema(grid):
     return bool(grid and at(grid[0],74)=="Resident slots (before caretaker)" and at(grid[0],75)=="Live-in caretaker")
 
 def linked_rent_formula(row):
-    index=f'INDEX(Deals!$U$2:$U$500,MATCH($A{row},Deals!$A$2:$A$500,0))'
+    index=f'INDEX(Deals!$U$2:$U,MATCH($A{row},Deals!$A$2:$A,0))'
     return f'=IFERROR(IF(ISNUMBER({index}),{index},""),"")'
 
 def batch_requests(write_plan,sheet_ids,current_snapshot):
