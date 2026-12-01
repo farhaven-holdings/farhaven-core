@@ -37,7 +37,8 @@ def normalize_search(payload, checked_on, active_filter=False):
                            "listing_terms":r.get("listingTerms"),
                            "days_on_market":r.get("daysOnMarket") if r.get("daysOnMarket") is not None else r.get("daysOnZillow"),
                            "condition_source":url,
-                           "availability_requires_verification":True}
+                           "availability_requires_verification":True,
+                           "geo": [(r.get("geoRegion") or {}).get("latLong",{}).get("latitude"),(r.get("geoRegion") or {}).get("latLong",{}).get("longitude")] if not (r.get("geoRegion") or {}).get("isBadGeocode") and all(type((r.get("geoRegion") or {}).get("latLong",{}).get(k)) in (int,float) for k in ("latitude","longitude")) else None}
         photo=provider_photo(r,p,checked_on)
         if photo:p["photo_evidence"]=photo
         properties.append(p)

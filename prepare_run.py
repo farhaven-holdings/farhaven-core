@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 from datetime import date
+from zoneinfo import ZoneInfo
 from run import run
 from watchlist_sync import plan_writes,batch_requests
 from candidate_sync import plan_candidate_writes, plan_candidate_finance
@@ -17,7 +18,7 @@ SHEET_IDS={"Deals":101,"BEST OPPORTUNITIES":106,"Financing Options":104}
 def prepare(payload,config,catalog):
     if not isinstance(payload,dict) or "scanned_at" not in payload:
         raise ValueError("Scan requires offset-aware scanned_at")
-    as_of=instant(payload["scanned_at"]).date()
+    as_of=instant(payload["scanned_at"]).astimezone(ZoneInfo("America/Detroit")).date()
     # Core-only is the default. Enrichment can be run later without affecting discovery.
     result=run({**payload,"run_auxiliary":payload.get("run_auxiliary",False)},config,as_of,catalog)
     records={r["calculation_id"]:r for row in result["rows"] for r in row.get("calculation_records",[])}

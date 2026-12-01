@@ -27,6 +27,8 @@ from core_rankings import candidate_ledger, coverage_report
 from execution_risk import assess, stress
 from listing_photos import photo_report, from_listing_html
 from section8_underwriting import scan as section8_scan
+from section8_enrichment import enrich as section8_enrich
+from section8_validate import validate as validate_section8
 from section8_discovery import coverage as section8_coverage
 from publication import instant
 
@@ -154,7 +156,11 @@ def run(payload, config, as_of, rehab_catalog=None):
     if config.get("section8"):
         # Run on all reconciled properties, independently of the operator buy box.
         source_props=[r["property"] for r in rows]
-        result["section8"]=section8_scan(source_props,payload.get("section8_evidence",{}),config["section8"],as_of,instant(payload["scanned_at"]) if payload.get("scanned_at") else None)
+        section8_evidence=payload.get("section8_evidence",{})
+        if payload.get("section8_comps") and payload.get("scanned_at"):
+            section8_evidence=section8_enrich(source_props,payload["section8_comps"],config,as_of,instant(payload["scanned_at"]),section8_evidence)
+        result["section8"]=section8_scan(source_props,section8_evidence,config["section8"],as_of,instant(payload["scanned_at"]) if payload.get("scanned_at") else None)
+        result["section8"]["validation"]=validate_section8(result["section8"],section8_evidence,config["section8"])
         result["section8"]["coverage"]=section8_coverage(config["section8"],payload.get("section8_coverage",[]))
     result["layout_research_queue"]=[]
     if payload.get("run_auxiliary",True) is not False:

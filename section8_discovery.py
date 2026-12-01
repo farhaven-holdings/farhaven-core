@@ -25,7 +25,7 @@ def request(q, policy):
         if high is not None:filters["salePrice"]["max"]=high
     return {"request":{"propertyFiltersRequest":filters,"propertySearchRegionFiltersRequest":{"propertySearchRegions":[{"name":region,"regionDisplayName":q["zip"]}],"userSpecifiedPivotArea":region}}}
 
-def accept(q,response,policy,as_of):
+def accept(q,response,policy,as_of,observed_at=None):
     request(q,policy)
     body=response.get("structuredContent",response)
     raw=body.get("results")
@@ -36,6 +36,8 @@ def accept(q,response,policy,as_of):
     for p in properties:
         price=p.get("asking_price")
         if p.get("zip")==q["zip"] and property_key(p) and type(price) in (int,float) and price>=q["low"] and (q["high"] is None or price<=q["high"]) and p.get("property_type") in {"Single Family","Multi-Family","Townhouse"}:
+            if observed_at:
+                p["search_observation"]={"source":"Zillow connector search","status":"active","url":p["listing_url"],"ask":price,"property_key":property_key(p),"observed_on":as_of.isoformat(),"observed_at":observed_at}
             good.append(p)
         else:rejected.append(p.get("address"))
     capped=type(total) is not int or total!=len(raw) or len(raw)>=policy["provider_cap"]
