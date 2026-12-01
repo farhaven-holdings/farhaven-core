@@ -17,7 +17,7 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
     {id:'P2',address:'456 Oak Avenue',research:{v:1,date:'2026-11-28',basis:'Synthetic research',signals:['price reduction']},city:'Wyandotte',area:'Downriver',zip:'48192',beds:5,baths:2,availability:'Unverified',stage:'REVIEW',decision:'REVIEW',ownerStatus:'Interested',ask:169900,target:169900,rehab:10000,cash:51077,cf:1941,coc:.456,rent:4000,confidence:'Synthetic preview only',next:'Confirm legal rooms.',rank:2,archived:false,gate:'NEEDS PROOF'},
     {id:'P3',url:'javascript:alert(1)',address:'789 Pine Road',city:'Southfield',area:'Oakland',beds:4,baths:1,availability:'Unverified',stage:'REVIEW',decision:'REVIEW',ownerStatus:'New',ask:162000,target:150000,rehab:8000,cash:47000,cf:1329,coc:.337,rent:3200,rank:3,archived:false,photo:'https://images.example.test/broken.jpg'},
     {id:'P4',address:'555 Forest Lane',city:'Detroit',area:'Detroit',beds:4,baths:2,availability:'Unverified',stage:'PASS',decision:'PASS - full gut rehab',ownerStatus:'New',ask:45000,rehab:60000,cash:105000,cf:800,coc:.09,rank:null,archived:true}];
-  const notes={},favorites={};const isSaved=d=>Object.hasOwn(favorites,d.id)?favorites[d.id]:['Interested','Investigating','Offer Sent','Under Contract','Hold'].includes(d.ownerStatus);const data=()=>({deals:JSON.parse(JSON.stringify(deals.map(d=>({...d,saved:isSaved(d)})))),bestIds:['P1','P2','P3'],ownerStates:['New','Interested','Investigating','Offer Sent','Under Contract','Hold','Pass','Closed'],guidance:'Historical replay preview; status, rent, rehab and funding require verification.',refreshedAt:'Nov 26, 10:00 AM ET',lastLog:{date:'2026-11-26',type:'Synthetic fixture',result:'Preview data only',gaps:'No live requests.'}});
+  const notes={},favorites={};const isSaved=d=>Object.hasOwn(favorites,d.id)?favorites[d.id]:['Interested','Investigating','Offer Sent','Under Contract','Hold'].includes(d.ownerStatus);const data=()=>({deals:JSON.parse(JSON.stringify(deals.map(d=>({...d,saved:isSaved(d)})))),bestIds:['P1','P2','P3'],ownerStates:['New','Interested','Investigating','Offer Sent','Under Contract','Hold','Pass','Closed'],guidance:'Historical replay preview; status, rent, rehab and funding require verification.',refreshedAt:'Nov 26, 10:00 AM ET',section8Log:{date:'2026-11-30',result:'PARTIAL — 1,244 preliminary records; zero persisted',gaps:'Long diagnostic details requiring expansion. '.repeat(90)},lastLog:{date:'2026-11-26',type:'Synthetic fixture',result:'Preview data only',gaps:'No live requests.'}});
   window.mapRequests=[];window.failMap=false;
   function mockMap(request){
    if(!request)return data();
@@ -43,6 +43,25 @@ const {chromium}=require('playwright');const fs=require('node:fs'),path=require(
  });
  const dataUrl='data:text/html;charset=utf-8,'+encodeURIComponent(html);await page.goto(dataUrl);await page.getByText('3 of 3 properties').waitFor();
  await page.locator('#dealCards .listing').first().waitFor();assert.equal(await page.locator('#dealCards .listing').count(),3);
+ assert.equal(await page.locator('#section8Controls').isVisible(),false,'Section 8 controls hidden on Best');
+ await page.locator('[data-tab=section8]').click();
+ await page.locator('#section8Controls').waitFor();
+ assert.match(await page.locator('#section8LastScan').textContent(),/1,244 preliminary/);
+ assert.equal(await page.locator('#section8Details').evaluate(e=>e.open),false);
+ assert.ok((await page.locator('#section8Controls').boundingBox()).height<150,'Long diagnostics must not push results down');
+ assert.ok((await page.locator('#section8Coverage').boundingBox()).width>450,'Coverage uses remaining width rather than one filter column');
+ await page.locator('#section8Details summary').click();
+ assert.ok(await page.locator('#section8Details').evaluate(e=>e.open));
+ assert.ok((await page.locator('#section8ScanDetails').boundingBox()).height<=181);
+ await page.locator('#section8Details summary').click();
+ await page.setViewportSize({width:390,height:844});
+ assert.ok((await page.locator('#section8Controls').boundingBox()).height<220,'Collapsed mobile controls compact');
+ assert.ok(await page.locator('#section8Controls').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'No horizontal overflow on mobile');
+ await page.setViewportSize({width:1440,height:900});
+ await page.locator('[data-tab=best]').click();
+ await page.getByText('3 of 3 properties',{exact:true}).waitFor();
+ assert.equal(await page.locator('#section8Controls').isVisible(),false);
+
  const direct=async link=>{assert.equal(await link.getAttribute('href'),'https://example.com/property');assert.equal(await link.getAttribute('target'),'_blank');assert.equal(await link.getAttribute('rel'),'noopener noreferrer');const [popup]=await Promise.all([page.context().waitForEvent('page'),link.click()]);await popup.waitForURL('https://example.com/property');await popup.close();assert.equal(await page.locator('#details').evaluate(d=>d.open),false);};
  await direct(page.locator('#dealCards .listing').first().locator('a.address'));await direct(page.locator('#dealCards .listing').first().locator('a.photo-open'));
  assert.equal(await page.locator('#dealCards .listing').nth(1).locator('button.address').count(),1,'missing listing URL must not invent a destination');
